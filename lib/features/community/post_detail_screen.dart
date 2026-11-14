@@ -1,0 +1,392 @@
+import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/utils/helpers.dart';
+
+class PostDetailScreen extends StatefulWidget {
+  final String postId;
+  final Map<String, dynamic> postData;
+
+  const PostDetailScreen({super.key, required this.postId, required this.postData});
+
+  @override
+  State<PostDetailScreen> createState() => _PostDetailScreenState();
+}
+
+class _PostDetailScreenState extends State<PostDetailScreen> {
+  final _replyController = TextEditingController();
+  bool _isReplying = false;
+  Map<String, dynamic>? _selectedReplyTarget;
+
+  Future<void> _sendReply() async {
+    if (_replyController.text.trim().isEmpty) return;
+    setState(() {
+      _isReplying = true;
+    });
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      final replyText = _replyController.text.trim();
+
+      String parentId = '';
+      String replyToName = '';
+      String replyToUid = '';
+
+      if (_selectedReplyTarget != null) {
+        parentId = _selectedReplyTarget!['parent_id'] == '' || _selectedReplyTarget!['parent_id'] == null
+            ? _selectedReplyTarget!['id']
+            : _selectedReplyTarget!['parent_id'];
+        replyToName = _selectedReplyTarget!['author_name'] ?? '';
+        replyToUid = _selectedReplyTarget!['author_id'] ?? '';
+      }
+
+      final Map<String, dynamic> replyData = {
+        'post_id': widget.postId,
+        'post_title': widget.postData['content']?.toString() ?? 'Postingan Komunitas',
+        'content': replyText,
+        'author_id': user?.uid ?? '',
+        'author_name': user?.displayName ?? 'Barista Baru',
+        'author_photo': user?.photoURL ?? '',
+        'created_at': FieldValue.serverTimestamp(),
+        'parent_id': parentId,
+        'reply_to_name': replyToName,
+      };
+
+      await FirebaseFirestore.instance.collection('COMMUNITY_REPLIES').add(replyData);
+      await FirebaseFirestore.instance.collection('COMMUNITY_POSTS').doc(widget.postId).update({'reply_count': FieldValue.increment(1)});
+
+      final String postOwnerId = widget.postData['author_id']?.toString() ?? '';
+
+      if (user != null) {
+        if (replyToUid.isNotEmpty && user.uid != replyToUid) {
+          await FirebaseFirestore.instance.collection('NOTIFICATIONS').add({
+            'target_id': replyToUid,
+            'title': 'Komentar Anda Dibalas 💬',
+            'message': '${user.displayName ?? "Seseorang"} membalas balasan Anda: "$replyText"',
+            'is_read': false,
+            'post_id': widget.postId,
+            'created_at': FieldValue.serverTimestamp(),
+          });
+        }
+
+        if (postOwnerId.isNotEmpty && user.uid != postOwnerId && replyToUid != postOwnerId) {
+          await FirebaseFirestore.instance.collection('NOTIFICATIONS').add({
+            'target_id': postOwnerId,
+            'title': 'Diskusi Anda Mendapat Tanggapan 💬',
+            'message': '${user.displayName ?? "Seseorang"} ikut berkomentar di thread Anda.',
+            'is_read': false,
+            'post_id': widget.postId,
+            'created_at': FieldValue.serverTimestamp(),
+          });
+        }
+      }
+
+      if (mounted) {
+        _replyController.clear();
+        setState(() {
+          _selectedReplyTarget = null;
+        });
+        FocusScope.of(context).unfocus();
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal: $e')));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isReplying = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final data = widget.postData;
+    return AppBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(title: const Text('Detail Diskusi')),
+        body: Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    buildGlassCard(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              ClipOval(
+                                child: Image.network(
+                                  data['author_photo']?.toString() ?? '',
+                                  width: 48,
+                                  height: 48,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (c, e, s) => const Icon(Icons.person, color: colorWarmGray),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(data['author_name']?.toString() ?? 'Anonim', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: colorDarkBrown)),
+                                    Text(formatTimeAgo(data['created_at']), style: const TextStyle(fontSize: 12, color: colorWarmGray))
+                                  ],
+                                ),
+                              )
+                            ],
+                          ),
+                          const SizedBox(height: 20),
+                          Text(data['content']?.toString() ?? '', style: const TextStyle(fontSize: 15, height: 1.6, color: colorDarkBrown)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 32),
+                    const Text('Komentar', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: colorDarkBrown)),
+                    const SizedBox(height: 16),
+                    StreamBuilder<QuerySnapshot>(
+                      stream: FirebaseFirestore.instance
+                          .collection('COMMUNITY_REPLIES')
+                          .where('post_id', isEqualTo: widget.postId)
+                          .snapshots(),
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState == ConnectionState.waiting) {
+                          return const Center(child: CircularProgressIndicator(color: colorDarkBrown));
+                        }
+                        final docs = snapshot.data?.docs ?? [];
+                        if (docs.isEmpty) {
+                          return const Text('Belum ada komentar. Beri tanggapanmu!', style: TextStyle(color: colorWarmGray));
+                        }
+
+                        List<QueryDocumentSnapshot> sortedReplies = List.from(docs);
+                        sortedReplies.sort((a, b) {
+                          final aData = a.data() as Map<String, dynamic>;
+                          final bData = b.data() as Map<String, dynamic>;
+                          final aTime = aData['created_at'] as Timestamp?;
+                          final bTime = bData['created_at'] as Timestamp?;
+                          if (aTime == null || bTime == null) return 0;
+                          return aTime.compareTo(bTime);
+                        });
+
+                        final mainComments = sortedReplies.where((d) {
+                          final rData = d.data() as Map<String, dynamic>;
+                          return rData['parent_id'] == null || rData['parent_id'] == '';
+                        }).toList();
+
+                        final nestedReplies = sortedReplies.where((d) {
+                          final rData = d.data() as Map<String, dynamic>;
+                          return rData['parent_id'] != null && rData['parent_id'] != '';
+                        }).toList();
+
+                        return ListView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          itemCount: mainComments.length,
+                          itemBuilder: (context, mIndex) {
+                            final mDoc = mainComments[mIndex];
+                            final mData = mDoc.data() as Map<String, dynamic>;
+                            final mUser = FirebaseAuth.instance.currentUser;
+
+                            final currentChildren = nestedReplies
+                                .where((childDoc) => (childDoc.data() as Map<String, dynamic>)['parent_id'] == mDoc.id)
+                                .toList();
+
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 20.0),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      ClipOval(
+                                        child: Image.network(mData['author_photo']?.toString() ?? '', width: 36, height: 36, fit: BoxFit.cover, errorBuilder: (c, e, s) => const Icon(Icons.person)),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: buildGlassCard(
+                                          radius: 18,
+                                          padding: const EdgeInsets.all(12),
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Row(
+                                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                                children: [
+                                                  Text(mData['author_name']?.toString() ?? 'Anonim', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: colorDarkBrown)),
+                                                  if (mData['author_id'] == mUser?.uid)
+                                                    IconButton(
+                                                      icon: const Icon(Icons.delete_outline_rounded, size: 16, color: Colors.redAccent),
+                                                      onPressed: () async {
+                                                        await mDoc.reference.delete();
+                                                        await FirebaseFirestore.instance.collection('COMMUNITY_POSTS').doc(widget.postId).update({'reply_count': FieldValue.increment(-1)});
+                                                      },
+                                                    )
+                                                ],
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Text(mData['content']?.toString() ?? '', style: const TextStyle(fontSize: 13, color: colorDarkBrown)),
+                                              const SizedBox(height: 6),
+                                              GestureDetector(
+                                                onTap: () {
+                                                  setState(() {
+                                                    _selectedReplyTarget = {
+                                                      'id': mDoc.id,
+                                                      'author_id': mData['author_id'],
+                                                      'author_name': mData['author_name'],
+                                                      'parent_id': '',
+                                                    };
+                                                  });
+                                                },
+                                                child: const Text('Balas', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: colorDarkBrown)),
+                                              )
+                                            ],
+                                          ),
+                                        ),
+                                      )
+                                    ],
+                                  ),
+                                  ...currentChildren.map((cDoc) {
+                                    final cData = cDoc.data() as Map<String, dynamic>;
+                                    final cPrefix = cData['reply_to_name'] != null && cData['reply_to_name'] != '' ? "Membalas @${cData['reply_to_name']} " : "";
+
+                                    return Padding(
+                                      padding: const EdgeInsets.only(left: 46.0, top: 10.0),
+                                      child: Row(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          ClipOval(
+                                            child: Image.network(cData['author_photo']?.toString() ?? '', width: 28, height: 28, fit: BoxFit.cover, errorBuilder: (c, e, s) => const Icon(Icons.person)),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: buildGlassCard(
+                                              radius: 16,
+                                              padding: const EdgeInsets.all(10),
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  Row(
+                                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                                    children: [
+                                                      Text(cData['author_name']?.toString() ?? 'Anonim', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: colorDarkBrown)),
+                                                      if (cData['author_id'] == mUser?.uid)
+                                                        IconButton(
+                                                          icon: const Icon(Icons.delete_outline_rounded, size: 14, color: Colors.redAccent),
+                                                          onPressed: () async {
+                                                            await cDoc.reference.delete();
+                                                            await FirebaseFirestore.instance.collection('COMMUNITY_POSTS').doc(widget.postId).update({'reply_count': FieldValue.increment(-1)});
+                                                          },
+                                                        )
+                                                    ],
+                                                  ),
+                                                  const SizedBox(height: 2),
+                                                  RichText(
+                                                    text: TextSpan(
+                                                      style: const TextStyle(fontSize: 12, color: colorDarkBrown, fontFamily: 'Sans'),
+                                                      children: [
+                                                        if (cPrefix.isNotEmpty)
+                                                          TextSpan(text: cPrefix, style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.blueAccent)),
+                                                        TextSpan(text: cData['content']?.toString() ?? ''),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 6),
+                                                  GestureDetector(
+                                                    onTap: () {
+                                                      setState(() {
+                                                        _selectedReplyTarget = {
+                                                          'id': cDoc.id,
+                                                          'author_id': cData['author_id'],
+                                                          'author_name': cData['author_name'],
+                                                          'parent_id': mDoc.id,
+                                                        };
+                                                      });
+                                                    },
+                                                    child: const Text('Balas', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: colorDarkBrown)),
+                                                  )
+                                                ],
+                                              ),
+                                            ),
+                                          )
+                                        ],
+                                      ),
+                                    );
+                                  })
+                                ],
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    )
+                  ],
+                ),
+              ),
+            ),
+            SafeArea(
+              child: Container(
+                padding: EdgeInsets.only(left: 16, right: 16, top: 12, bottom: MediaQuery.of(context).viewInsets.bottom + 12),
+                decoration: BoxDecoration(
+                  color: Colors.white.withAlpha((0.85 * 255).toInt()),
+                  border: Border(top: BorderSide(color: Colors.white.withAlpha((0.8 * 255).toInt()))),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_selectedReplyTarget != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8.0),
+                        child: Row(
+                          children: [
+                            Text(
+                              'Membalas @${_selectedReplyTarget!['author_name']}',
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.blueAccent),
+                            ),
+                            const SizedBox(width: 8),
+                            GestureDetector(
+                              onTap: () => setState(() => _selectedReplyTarget = null),
+                              child: const Icon(Icons.cancel, size: 16, color: colorWarmGray),
+                            )
+                          ],
+                        ),
+                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: buildGlassTextField(
+                            controller: _replyController,
+                            hint: _selectedReplyTarget == null ? 'Tulis komentar...' : 'Tulis balasan...',
+                            maxLines: 1,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Container(
+                          height: 46,
+                          width: 46,
+                          decoration: const BoxDecoration(color: colorDarkBrown, shape: BoxShape.circle),
+                          child: IconButton(
+                            icon: _isReplying
+                                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: colorLightPeach, strokeWidth: 2))
+                                : const Icon(Icons.send_rounded, color: colorLightPeach, size: 18),
+                            onPressed: _isReplying ? null : _sendReply,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
