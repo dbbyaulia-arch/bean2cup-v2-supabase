@@ -41,6 +41,7 @@ key.properties
 .env
 .env.*
 !.env.example
+.env_config.dart
 
 # Node.js / Firebase CLI local
 node_modules/

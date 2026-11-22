@@ -1,11 +1,17 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 
 final ValueNotifier<bool> showTutorialNotifier = ValueNotifier(false);
 
 String formatTimeAgo(dynamic timestamp) {
   if (timestamp == null) return 'Baru saja';
-  DateTime date = (timestamp is Timestamp) ? timestamp.toDate() : DateTime.now();
+  DateTime? date;
+  if (timestamp is DateTime) {
+    date = timestamp.toLocal();
+  } else if (timestamp is String) {
+    date = DateTime.tryParse(timestamp)?.toLocal();
+  }
+  if (date == null) return 'Baru saja';
+
   Duration diff = DateTime.now().difference(date);
 
   if (diff.inDays > 365) return "${(diff.inDays / 365).floor()} tahun lalu";

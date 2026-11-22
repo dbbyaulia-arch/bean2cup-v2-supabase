@@ -1,8 +1,7 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/legal_dialog.dart';
@@ -29,41 +28,62 @@ class _SignInScreenState extends State<SignInScreen> {
 
   Future<void> _submitEmailAuth() async {
     if (!_agreed) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Harap setujui Syarat & Ketentuan terlebih dahulu.")));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Harap setujui Syarat & Ketentuan terlebih dahulu."),
+        ),
+      );
       return;
     }
     if (_emailCtrl.text.trim().isEmpty || _passCtrl.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Email dan Password tidak boleh kosong.")));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Email dan Password tidak boleh kosong.")),
+      );
       return;
     }
     setState(() => _isLoading = true);
 
     try {
+      final supabase = Supabase.instance.client;
       if (_isLoginMode) {
-        await FirebaseAuth.instance.signInWithEmailAndPassword(
+        await supabase.auth.signInWithPassword(
           email: _emailCtrl.text.trim(),
           password: _passCtrl.text.trim(),
         );
       } else {
-        UserCredential userCredential = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+        final AuthResponse res = await supabase.auth.signUp(
           email: _emailCtrl.text.trim(),
           password: _passCtrl.text.trim(),
+          data: {'full_name': 'Home Brewer'},
         );
-        final User? user = userCredential.user;
+        final User? user = res.user;
         if (user != null) {
-          await user.updateDisplayName("Home Brewer");
-          await FirebaseFirestore.instance.collection('USERS').doc(user.uid).set({
-            'user_id': user.uid,
-            'email': user.email ?? '',
+          await supabase.from('users').upsert({
+            'user_id': user.id,
+            'email': user.email ?? _emailCtrl.text.trim(),
             'nama': 'Home Brewer',
             'has_seen_tutorial': false,
-            'created_at': FieldValue.serverTimestamp()
           });
+        }
+        if (res.session == null && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                "Registrasi berhasil! Silakan cek email untuk verifikasi atau masuk ke akun Anda.",
+              ),
+            ),
+          );
+          setState(() => _isLoginMode = true);
+          return;
         }
       }
       if (mounted) Navigator.popUntil(context, (route) => route.isFirst);
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Gagal: $e")));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Gagal: $e")),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -71,17 +91,21 @@ class _SignInScreenState extends State<SignInScreen> {
 
   Future<void> _loginDenganGoogle() async {
     if (!_agreed) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Harap setujui Syarat & Ketentuan terlebih dahulu.")));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Harap setujui Syarat & Ketentuan terlebih dahulu."),
+        ),
+      );
       return;
     }
     setState(() => _isLoading = true);
 
     try {
-      UserCredential? userCredential;
+      final supabase = Supabase.instance.client;
       if (kIsWeb) {
-        final provider = GoogleAuthProvider();
-        userCredential = await FirebaseAuth.instance.signInWithPopup(provider);
-      } else if (Platform.isAndroid) {
+        await supabase.auth.signInWithOAuth(OAuthProvider.google);
+        return;
+      } else if (Platform.isAndroid || Platform.isIOS) {
         final GoogleSignIn googleSignIn = GoogleSignIn();
         GoogleSignInAccount? googleUser = await googleSignIn.signInSilently();
         googleUser ??= await googleSignIn.signIn();
@@ -90,30 +114,46 @@ class _SignInScreenState extends State<SignInScreen> {
           if (mounted) setState(() => _isLoading = false);
           return;
         }
-        final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
-        final AuthCredential credential = GoogleAuthProvider.credential(
-          accessToken: googleAuth.accessToken,
-          idToken: googleAuth.idToken,
-        );
-        userCredential = await FirebaseAuth.instance.signInWithCredential(credential);
-      }
-
-      final User? user = userCredential?.user;
-      if (user != null) {
-        final doc = await FirebaseFirestore.instance.collection('USERS').doc(user.uid).get();
-        if (!doc.exists) {
-          await FirebaseFirestore.instance.collection('USERS').doc(user.uid).set({
-            'user_id': user.uid,
-            'email': user.email ?? '',
-            'nama': user.displayName ?? 'Home Brewer',
-            'has_seen_tutorial': false,
-            'created_at': FieldValue.serverTimestamp()
-          });
+        final GoogleSignInAuthentication googleAuth =
+            await googleUser.authentication;
+        final idToken = googleAuth.idToken;
+        if (idToken == null) {
+          throw 'ID Token Google tidak ditemukan.';
         }
-        if (mounted) Navigator.popUntil(context, (route) => route.isFirst);
+
+        final AuthResponse res = await supabase.auth.signInWithIdToken(
+          provider: OAuthProvider.google,
+          idToken: idToken,
+          accessToken: googleAuth.accessToken,
+        );
+
+        final User? user = res.user;
+        if (user != null) {
+          final existingUser = await supabase
+              .from('users')
+              .select('user_id')
+              .eq('user_id', user.id)
+              .maybeSingle();
+
+          if (existingUser == null) {
+            await supabase.from('users').insert({
+              'user_id': user.id,
+              'email': user.email ?? googleUser.email,
+              'nama': googleUser.displayName ??
+                  user.userMetadata?['full_name'] ??
+                  'Home Brewer',
+              'has_seen_tutorial': false,
+            });
+          }
+          if (mounted) Navigator.popUntil(context, (route) => route.isFirst);
+        }
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Gagal login: $e")));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Gagal login: $e")),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -133,11 +173,18 @@ class _SignInScreenState extends State<SignInScreen> {
               children: [
                 Text(
                   _isLoginMode ? 'Welcome Back!' : 'Join the Club',
-                  style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w900, color: colorDarkBrown, letterSpacing: -0.5),
+                  style: const TextStyle(
+                    fontSize: 36,
+                    fontWeight: FontWeight.w900,
+                    color: colorDarkBrown,
+                    letterSpacing: -0.5,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  _isLoginMode ? 'Log in to share your daily brews.' : 'Sign up to discover amazing recipes.',
+                  _isLoginMode
+                      ? 'Log in to share your daily brews.'
+                      : 'Sign up to discover amazing recipes.',
                   style: const TextStyle(fontSize: 15, color: colorWarmGray),
                 ),
                 const SizedBox(height: 32),
@@ -168,23 +215,58 @@ class _SignInScreenState extends State<SignInScreen> {
                             child: Checkbox(
                               value: _agreed,
                               activeColor: colorDarkBrown,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                              onChanged: (v) => setState(() => _agreed = v ?? false),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              onChanged: (v) =>
+                                  setState(() => _agreed = v ?? false),
                             ),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Wrap(
                               children: [
-                                const Text('I agree to the ', style: TextStyle(fontSize: 13, color: colorDarkBrown)),
-                                GestureDetector(
-                                  onTap: () => LegalDialogHelper.showLegalDialog(context, false),
-                                  child: const Text('Terms & Conditions', style: TextStyle(color: colorDarkBrown, fontWeight: FontWeight.bold, fontSize: 13)),
+                                const Text(
+                                  'I agree to the ',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: colorDarkBrown,
+                                  ),
                                 ),
-                                const Text(' and ', style: TextStyle(fontSize: 13, color: colorDarkBrown)),
                                 GestureDetector(
-                                  onTap: () => LegalDialogHelper.showLegalDialog(context, true),
-                                  child: const Text('Privacy Policy', style: TextStyle(color: colorDarkBrown, fontWeight: FontWeight.bold, fontSize: 13)),
+                                  onTap: () => LegalDialogHelper.showLegalDialog(
+                                    context,
+                                    false,
+                                  ),
+                                  child: const Text(
+                                    'Terms & Conditions',
+                                    style: TextStyle(
+                                      color: colorDarkBrown,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                                const Text(
+                                  ' and ',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: colorDarkBrown,
+                                  ),
+                                ),
+                                GestureDetector(
+                                  onTap: () => LegalDialogHelper.showLegalDialog(
+                                    context,
+                                    true,
+                                  ),
+                                  child: const Text(
+                                    'Privacy Policy',
+                                    style: TextStyle(
+                                      color: colorDarkBrown,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                    ),
+                                  ),
                                 )
                               ],
                             ),
@@ -193,7 +275,9 @@ class _SignInScreenState extends State<SignInScreen> {
                       ),
                       const SizedBox(height: 28),
                       _isLoading
-                          ? const CircularProgressIndicator(color: colorDarkBrown)
+                          ? const CircularProgressIndicator(
+                              color: colorDarkBrown,
+                            )
                           : Column(
                               children: [
                                 SizedBox(
@@ -203,24 +287,50 @@ class _SignInScreenState extends State<SignInScreen> {
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor: colorDarkBrown,
                                       elevation: 0,
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(20),
+                                      ),
                                     ),
                                     onPressed: _submitEmailAuth,
                                     child: Text(
                                       _isLoginMode ? 'Log In' : 'Sign Up',
-                                      style: const TextStyle(color: colorLightPeach, fontWeight: FontWeight.bold, fontSize: 16, letterSpacing: 1),
+                                      style: const TextStyle(
+                                        color: colorLightPeach,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 16,
+                                        letterSpacing: 1,
+                                      ),
                                     ),
                                   ),
                                 ),
                                 const SizedBox(height: 20),
                                 Row(
                                   children: [
-                                    Expanded(child: Divider(color: colorWarmGray.withAlpha((0.3 * 255).toInt()))),
-                                    const Padding(
-                                      padding: EdgeInsets.symmetric(horizontal: 12.0),
-                                      child: Text("OR", style: TextStyle(color: colorWarmGray, fontSize: 12, fontWeight: FontWeight.bold)),
+                                    Expanded(
+                                      child: Divider(
+                                        color: colorWarmGray
+                                            .withAlpha((0.3 * 255).toInt()),
+                                      ),
                                     ),
-                                    Expanded(child: Divider(color: colorWarmGray.withAlpha((0.3 * 255).toInt()))),
+                                    const Padding(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: 12.0,
+                                      ),
+                                      child: Text(
+                                        "OR",
+                                        style: TextStyle(
+                                          color: colorWarmGray,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                    Expanded(
+                                      child: Divider(
+                                        color: colorWarmGray
+                                            .withAlpha((0.3 * 255).toInt()),
+                                      ),
+                                    ),
                                   ],
                                 ),
                                 const SizedBox(height: 20),
@@ -229,13 +339,30 @@ class _SignInScreenState extends State<SignInScreen> {
                                   height: 54,
                                   child: OutlinedButton.icon(
                                     style: OutlinedButton.styleFrom(
-                                      backgroundColor: Colors.white.withAlpha((0.4 * 255).toInt()),
-                                      side: const BorderSide(color: Colors.white, width: 1.5),
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                                      backgroundColor: Colors.white
+                                          .withAlpha((0.4 * 255).toInt()),
+                                      side: const BorderSide(
+                                        color: Colors.white,
+                                        width: 1.5,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(20),
+                                      ),
                                     ),
                                     onPressed: _loginDenganGoogle,
-                                    icon: const Icon(Icons.g_mobiledata, size: 32, color: colorDarkBrown),
-                                    label: const Text('Continue with Google', style: TextStyle(color: colorDarkBrown, fontWeight: FontWeight.bold, fontSize: 15)),
+                                    icon: const Icon(
+                                      Icons.g_mobiledata,
+                                      size: 32,
+                                      color: colorDarkBrown,
+                                    ),
+                                    label: const Text(
+                                      'Continue with Google',
+                                      style: TextStyle(
+                                        color: colorDarkBrown,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 15,
+                                      ),
+                                    ),
                                   ),
                                 )
                               ],
@@ -254,8 +381,13 @@ class _SignInScreenState extends State<SignInScreen> {
                       });
                     },
                     child: Text(
-                      _isLoginMode ? 'New here? Create an account' : 'Already have an account? Log in',
-                      style: const TextStyle(color: colorDarkBrown, fontWeight: FontWeight.bold),
+                      _isLoginMode
+                          ? 'New here? Create an account'
+                          : 'Already have an account? Log in',
+                      style: const TextStyle(
+                        color: colorDarkBrown,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 )

@@ -1,7 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/helpers.dart';
 import '../home/home_screen.dart';
@@ -26,10 +25,17 @@ class _MainNavigationState extends State<MainNavigation> {
   }
 
   Future<void> _checkTutorialStatus() async {
-    final user = FirebaseAuth.instance.currentUser;
+    final supabase = Supabase.instance.client;
+    final user = supabase.auth.currentUser;
     if (user != null) {
-      final doc = await FirebaseFirestore.instance.collection('USERS').doc(user.uid).get();
-      if (doc.exists && (doc.data()?['has_seen_tutorial'] == false || doc.data()?['has_seen_tutorial'] == null)) {
+      final data = await supabase
+          .from('users')
+          .select('has_seen_tutorial')
+          .eq('user_id', user.id)
+          .maybeSingle();
+      if (data != null &&
+          (data['has_seen_tutorial'] == false ||
+              data['has_seen_tutorial'] == null)) {
         showTutorialNotifier.value = true;
       }
     }
@@ -39,7 +45,15 @@ class _MainNavigationState extends State<MainNavigation> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(text, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+        Text(
+          text,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 11,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
         const SizedBox(height: 4),
         Icon(icon, color: colorSoftPeach, size: 28),
       ],
@@ -69,7 +83,11 @@ class _MainNavigationState extends State<MainNavigation> {
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(30),
                   boxShadow: [
-                    BoxShadow(color: colorDarkBrown.withAlpha((0.15 * 255).toInt()), blurRadius: 30, offset: const Offset(0, 10))
+                    BoxShadow(
+                      color: colorDarkBrown.withAlpha((0.15 * 255).toInt()),
+                      blurRadius: 30,
+                      offset: const Offset(0, 10),
+                    )
                   ],
                 ),
                 child: ClipRRect(
@@ -80,27 +98,50 @@ class _MainNavigationState extends State<MainNavigation> {
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       decoration: BoxDecoration(
                         color: Colors.white.withAlpha((0.6 * 255).toInt()),
-                        border: Border.all(color: Colors.white.withAlpha((0.8 * 255).toInt()), width: 1.5),
+                        border: Border.all(
+                          color: Colors.white.withAlpha((0.8 * 255).toInt()),
+                          width: 1.5,
+                        ),
                         borderRadius: BorderRadius.circular(30),
                       ),
                       child: BottomNavigationBar(
                         elevation: 0,
                         backgroundColor: Colors.transparent,
                         items: const [
-                          BottomNavigationBarItem(icon: Icon(Icons.home_rounded), label: 'Home'),
-                          BottomNavigationBarItem(icon: Icon(Icons.explore_rounded), label: 'Explore'),
-                          BottomNavigationBarItem(icon: Icon(Icons.pie_chart_rounded), label: 'Wheel'),
-                          BottomNavigationBarItem(icon: Icon(Icons.forum_rounded), label: 'Community'),
-                          BottomNavigationBarItem(icon: Icon(Icons.person_rounded), label: 'Profile'),
+                          BottomNavigationBarItem(
+                            icon: Icon(Icons.home_rounded),
+                            label: 'Home',
+                          ),
+                          BottomNavigationBarItem(
+                            icon: Icon(Icons.explore_rounded),
+                            label: 'Explore',
+                          ),
+                          BottomNavigationBarItem(
+                            icon: Icon(Icons.pie_chart_rounded),
+                            label: 'Wheel',
+                          ),
+                          BottomNavigationBarItem(
+                            icon: Icon(Icons.forum_rounded),
+                            label: 'Community',
+                          ),
+                          BottomNavigationBarItem(
+                            icon: Icon(Icons.person_rounded),
+                            label: 'Profile',
+                          ),
                         ],
                         currentIndex: _selectedIndex,
                         selectedItemColor: colorDarkBrown,
-                        unselectedItemColor: colorWarmGray.withAlpha((0.6 * 255).toInt()),
+                        unselectedItemColor:
+                            colorWarmGray.withAlpha((0.6 * 255).toInt()),
                         type: BottomNavigationBarType.fixed,
                         showSelectedLabels: true,
                         showUnselectedLabels: false,
-                        selectedLabelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 10),
-                        onTap: (index) => setState(() => _selectedIndex = index),
+                        selectedLabelStyle: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 10,
+                        ),
+                        onTap: (index) =>
+                            setState(() => _selectedIndex = index),
                       ),
                     ),
                   ),
@@ -120,7 +161,9 @@ class _MainNavigationState extends State<MainNavigation> {
                     children: [
                       GestureDetector(
                         onTap: () {},
-                        child: Container(color: Colors.black.withAlpha((0.65 * 255).toInt())),
+                        child: Container(
+                          color: Colors.black.withAlpha((0.65 * 255).toInt()),
+                        ),
                       ),
                       const Positioned(
                         top: 100,
@@ -129,7 +172,12 @@ class _MainNavigationState extends State<MainNavigation> {
                         child: Text(
                           'Selamat Datang di Bean2Cup! ☕\n\nIkuti panduan singkat ini agar tidak tersesat saat menjelajahi fitur aplikasi.',
                           textAlign: TextAlign.center,
-                          style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold, height: 1.5),
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            height: 1.5,
+                          ),
                         ),
                       ),
                       Positioned(
@@ -143,7 +191,8 @@ class _MainNavigationState extends State<MainNavigation> {
                             border: Border.all(color: colorSoftPeach, width: 3),
                             boxShadow: [
                               BoxShadow(
-                                color: colorSoftPeach.withAlpha((0.8 * 255).toInt()),
+                                color: colorSoftPeach
+                                    .withAlpha((0.8 * 255).toInt()),
                                 blurRadius: 20,
                                 spreadRadius: 4,
                               )
@@ -160,10 +209,18 @@ class _MainNavigationState extends State<MainNavigation> {
                             Text(
                               'Tambah Resep\n& Postingan',
                               textAlign: TextAlign.right,
-                              style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                             SizedBox(width: 8),
-                            Icon(Icons.arrow_downward, color: colorSoftPeach, size: 36),
+                            Icon(
+                              Icons.arrow_downward,
+                              color: colorSoftPeach,
+                              size: 36,
+                            ),
                           ],
                         ),
                       ),
@@ -175,7 +232,11 @@ class _MainNavigationState extends State<MainNavigation> {
                           height: 64,
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(30),
-                            border: Border.all(color: Colors.white.withAlpha((0.4 * 255).toInt()), width: 1.5),
+                            border: Border.all(
+                              color:
+                                  Colors.white.withAlpha((0.4 * 255).toInt()),
+                              width: 1.5,
+                            ),
                           ),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -186,10 +247,14 @@ class _MainNavigationState extends State<MainNavigation> {
                                 height: 46,
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
-                                  border: Border.all(color: colorSoftPeach, width: 2.5),
+                                  border: Border.all(
+                                    color: colorSoftPeach,
+                                    width: 2.5,
+                                  ),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: colorSoftPeach.withAlpha((0.6 * 255).toInt()),
+                                      color: colorSoftPeach
+                                          .withAlpha((0.6 * 255).toInt()),
                                       blurRadius: 12,
                                       spreadRadius: 2,
                                     )
@@ -212,7 +277,10 @@ class _MainNavigationState extends State<MainNavigation> {
                             _buildPointer('Eksplorasi', Icons.arrow_downward),
                             Padding(
                               padding: const EdgeInsets.only(bottom: 15),
-                              child: _buildPointer('Roda\nRasa', Icons.arrow_downward),
+                              child: _buildPointer(
+                                'Roda\nRasa',
+                                Icons.arrow_downward,
+                              ),
                             ),
                             _buildPointer('Komunitas', Icons.arrow_downward),
                             _buildPointer('Profil', Icons.arrow_downward),
@@ -227,17 +295,36 @@ class _MainNavigationState extends State<MainNavigation> {
                           child: ElevatedButton(
                             style: ElevatedButton.styleFrom(
                               backgroundColor: colorSoftPeach,
-                              padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 16),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 40,
+                                vertical: 16,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(30),
+                              ),
                             ),
                             onPressed: () async {
                               showTutorialNotifier.value = false;
-                              await FirebaseFirestore.instance
-                                  .collection('USERS')
-                                  .doc(FirebaseAuth.instance.currentUser?.uid)
-                                  .set({'has_seen_tutorial': true}, SetOptions(merge: true));
+                              final user = Supabase
+                                  .instance.client.auth.currentUser;
+                              if (user != null) {
+                                await Supabase.instance.client
+                                    .from('users')
+                                    .upsert({
+                                  'user_id': user.id,
+                                  'email': user.email ?? '',
+                                  'has_seen_tutorial': true,
+                                });
+                              }
                             },
-                            child: const Text('Mulai Gunakan Aplikasi', style: TextStyle(color: colorDarkBrown, fontSize: 16, fontWeight: FontWeight.bold)),
+                            child: const Text(
+                              'Mulai Gunakan Aplikasi',
+                              style: TextStyle(
+                                color: colorDarkBrown,
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                           ),
                         ),
                       )

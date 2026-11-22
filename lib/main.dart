@@ -1,17 +1,18 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_core/firebase_core.dart';
-import 'firebase_options.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'core/config/env_config.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/auth_gate.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
-    await Firebase.initializeApp(
-      options: DefaultFirebaseOptions.currentPlatform,
+    await Supabase.initialize(
+      url: EnvConfig.supabaseUrl,
+      anonKey: EnvConfig.supabaseAnonKey,
     );
   } catch (e) {
-    debugPrint("Peringatan Firebase: $e");
+    debugPrint("Peringatan Supabase: $e");
   }
   runApp(const Bean2CupApp());
 }

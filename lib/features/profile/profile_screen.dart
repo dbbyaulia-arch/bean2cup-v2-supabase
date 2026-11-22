@@ -1,8 +1,7 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/helpers.dart';
@@ -15,9 +14,9 @@ class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
   Future<void> _deleteAccountData(BuildContext context) async {
-    final user = FirebaseAuth.instance.currentUser;
+    final supabase = Supabase.instance.client;
+    final user = supabase.auth.currentUser;
     if (user == null) return;
-    final String uid = user.uid;
 
     showDialog(
       context: context,
@@ -28,54 +27,29 @@ class ProfileScreen extends StatelessWidget {
     );
 
     try {
-      final recipeSnapshot = await FirebaseFirestore.instance
-          .collection('RECIPES')
-          .where('creator_id', isEqualTo: uid)
-          .get();
-
-      for (var doc in recipeSnapshot.docs) {
-        await doc.reference.delete();
+      await supabase.rpc('delete_user_account');
+      await supabase.auth.signOut();
+      if (!kIsWeb && Platform.isAndroid) {
+        await GoogleSignIn().signOut();
       }
-
-      final postSnapshot = await FirebaseFirestore.instance
-          .collection('COMMUNITY_POSTS')
-          .where('author_id', isEqualTo: uid)
-          .get();
-
-      for (var doc in postSnapshot.docs) {
-        await doc.reference.delete();
-      }
-
-      final replySnapshot = await FirebaseFirestore.instance
-          .collection('COMMUNITY_REPLIES')
-          .where('author_id', isEqualTo: uid)
-          .get();
-
-      for (var doc in replySnapshot.docs) {
-        await doc.reference.delete();
-      }
-
-      await FirebaseFirestore.instance.collection('USERS').doc(uid).delete();
-      await user.delete();
 
       if (context.mounted) Navigator.pop(context);
 
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Akun dan seluruh data resep/diskusi Anda berhasil dihapus.')),
+          const SnackBar(
+            content: Text(
+              'Akun dan seluruh data resep/diskusi Anda berhasil dihapus.',
+            ),
+          ),
         );
       }
     } catch (e) {
       if (context.mounted) Navigator.pop(context);
 
-      String errorMessage = e.toString();
-      if (errorMessage.contains('requires-recent-login')) {
-        errorMessage = 'Sesi keamanan berakhir. Silakan keluar akun dan log in kembali sebelum melakukan hapus akun.';
-      }
-
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal menghapus data: $errorMessage')),
+          SnackBar(content: Text('Gagal menghapus data: $e')),
         );
       }
     }
@@ -91,7 +65,14 @@ class ProfileScreen extends StatelessWidget {
           children: [
             Icon(Icons.warning_amber_rounded, color: Colors.redAccent),
             SizedBox(width: 12),
-            Text('Hapus Akun Permanen', style: TextStyle(fontWeight: FontWeight.bold, color: colorDarkBrown, fontSize: 16)),
+            Text(
+              'Hapus Akun Permanen',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: colorDarkBrown,
+                fontSize: 16,
+              ),
+            ),
           ],
         ),
         content: const Text(
@@ -101,7 +82,13 @@ class ProfileScreen extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c),
-            child: const Text('Batal', style: TextStyle(color: colorWarmGray, fontWeight: FontWeight.bold)),
+            child: const Text(
+              'Batal',
+              style: TextStyle(
+                color: colorWarmGray,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red.shade600),
@@ -109,7 +96,14 @@ class ProfileScreen extends StatelessWidget {
               Navigator.pop(c);
               _deleteAccountData(context);
             },
-            child: const Text('Ya, Hapus Semua', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
+            child: const Text(
+              'Ya, Hapus Semua',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 13,
+              ),
+            ),
           ),
         ],
       ),
@@ -118,14 +112,24 @@ class ProfileScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
+    final supabase = Supabase.instance.client;
+    final user = supabase.auth.currentUser;
+    final photoUrl = user?.userMetadata?['avatar_url']?.toString() ??
+        user?.userMetadata?['picture']?.toString() ??
+        '';
+    final displayName = user?.userMetadata?['full_name']?.toString() ??
+        user?.userMetadata?['name']?.toString() ??
+        'Barista Baru';
 
     return DefaultTabController(
       length: 3,
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
-          title: const Text('Profil Saya', style: TextStyle(fontWeight: FontWeight.bold)),
+          title: const Text(
+            'Profil Saya',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
           centerTitle: true,
         ),
         body: Column(
@@ -138,7 +142,7 @@ class ProfileScreen extends StatelessWidget {
                 children: [
                   ClipOval(
                     child: Image.network(
-                      user?.photoURL ?? '',
+                      photoUrl,
                       width: 70,
                       height: 70,
                       fit: BoxFit.cover,
@@ -146,13 +150,27 @@ class ProfileScreen extends StatelessWidget {
                         width: 70,
                         height: 70,
                         color: Colors.white.withAlpha((0.5 * 255).toInt()),
-                        child: const Icon(Icons.person, size: 35, color: colorDarkBrown),
+                        child: const Icon(
+                          Icons.person,
+                          size: 35,
+                          color: colorDarkBrown,
+                        ),
                       ),
                     ),
                   ),
                   const SizedBox(height: 12),
-                  Text(user?.displayName ?? 'Barista Baru', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: colorDarkBrown)),
-                  Text(user?.email ?? '', style: const TextStyle(color: colorWarmGray, fontSize: 12)),
+                  Text(
+                    displayName,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w900,
+                      color: colorDarkBrown,
+                    ),
+                  ),
+                  Text(
+                    user?.email ?? '',
+                    style: const TextStyle(color: colorWarmGray, fontSize: 12),
+                  ),
                   const SizedBox(height: 16),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -164,12 +182,18 @@ class ProfileScreen extends StatelessWidget {
                           style: OutlinedButton.styleFrom(
                             foregroundColor: colorDarkBrown,
                             side: const BorderSide(color: colorDarkBrown),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
                             padding: const EdgeInsets.symmetric(horizontal: 12),
                           ),
-                          onPressed: () => LegalDialogHelper.showLegalDialog(context, true),
+                          onPressed: () =>
+                              LegalDialogHelper.showLegalDialog(context, true),
                           icon: const Icon(Icons.privacy_tip_rounded, size: 14),
-                          label: const Text('Kebijakan', style: TextStyle(fontSize: 11)),
+                          label: const Text(
+                            'Kebijakan',
+                            style: TextStyle(fontSize: 11),
+                          ),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -180,25 +204,40 @@ class ProfileScreen extends StatelessWidget {
                             backgroundColor: Colors.red.shade400,
                             foregroundColor: Colors.white,
                             elevation: 0,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
                             padding: const EdgeInsets.symmetric(horizontal: 12),
                           ),
                           onPressed: () async {
-                            await FirebaseAuth.instance.signOut();
-                            if (!kIsWeb && Platform.isAndroid) await GoogleSignIn().signOut();
+                            await supabase.auth.signOut();
+                            if (!kIsWeb && Platform.isAndroid) {
+                              await GoogleSignIn().signOut();
+                            }
                           },
                           icon: const Icon(Icons.logout_rounded, size: 14),
-                          label: const Text('Keluar', style: TextStyle(fontSize: 11)),
+                          label: const Text(
+                            'Keluar',
+                            style: TextStyle(fontSize: 11),
+                          ),
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 10),
                   TextButton.icon(
-                    style: TextButton.styleFrom(foregroundColor: Colors.red.shade700),
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.red.shade700,
+                    ),
                     onPressed: () => _showDeleteConfirmation(context),
                     icon: const Icon(Icons.delete_forever_rounded, size: 16),
-                    label: const Text('Hapus Akun Permanen', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                    label: const Text(
+                      'Hapus Akun Permanen',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -210,7 +249,9 @@ class ProfileScreen extends StatelessWidget {
               decoration: BoxDecoration(
                 color: Colors.white.withAlpha((0.4 * 255).toInt()),
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: Colors.white.withAlpha((0.6 * 255).toInt())),
+                border: Border.all(
+                  color: Colors.white.withAlpha((0.6 * 255).toInt()),
+                ),
               ),
               child: TabBar(
                 labelColor: colorDarkBrown,
@@ -221,11 +262,23 @@ class ProfileScreen extends StatelessWidget {
                   color: Colors.white.withAlpha((0.8 * 255).toInt()),
                   borderRadius: BorderRadius.circular(16),
                 ),
-                labelStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                labelStyle: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                ),
                 tabs: const [
-                  Tab(text: 'Resepku', icon: Icon(Icons.menu_book_rounded, size: 16)),
-                  Tab(text: 'Disukai', icon: Icon(Icons.favorite_rounded, size: 16)),
-                  Tab(text: 'Diskusi', icon: Icon(Icons.chat_bubble_rounded, size: 16)),
+                  Tab(
+                    text: 'Resepku',
+                    icon: Icon(Icons.menu_book_rounded, size: 16),
+                  ),
+                  Tab(
+                    text: 'Disukai',
+                    icon: Icon(Icons.favorite_rounded, size: 16),
+                  ),
+                  Tab(
+                    text: 'Diskusi',
+                    icon: Icon(Icons.chat_bubble_rounded, size: 16),
+                  ),
                 ],
               ),
             ),
@@ -233,32 +286,47 @@ class ProfileScreen extends StatelessWidget {
             Expanded(
               child: TabBarView(
                 children: [
-                  StreamBuilder<QuerySnapshot>(
-                    stream: FirebaseFirestore.instance.collection('RECIPES').orderBy('created_at', descending: true).snapshots(),
+                  StreamBuilder(
+                    stream: supabase
+                        .from('recipes')
+                        .stream(primaryKey: ['id'])
+                        .order('created_at', ascending: false),
                     builder: (context, snapshot) {
                       if (snapshot.connectionState == ConnectionState.waiting) {
-                        return const Center(child: CircularProgressIndicator(color: colorDarkBrown));
+                        return const Center(
+                          child: CircularProgressIndicator(
+                            color: colorDarkBrown,
+                          ),
+                        );
                       }
-                      final docs = snapshot.data?.docs.where((d) => (d.data() as Map<String, dynamic>)['creator_id'] == user?.uid).toList() ?? [];
-                      return _buildRecipeList(context, docs, user?.uid);
+                      final docs = (snapshot.data ?? [])
+                          .where((d) => d['creator_id'] == user?.id)
+                          .toList();
+                      return _buildRecipeList(context, docs, user?.id);
                     },
                   ),
-                  StreamBuilder<QuerySnapshot>(
-                    stream: FirebaseFirestore.instance.collection('RECIPES').orderBy('created_at', descending: true).snapshots(),
+                  StreamBuilder(
+                    stream: supabase
+                        .from('recipes')
+                        .stream(primaryKey: ['id'])
+                        .order('created_at', ascending: false),
                     builder: (context, snapshot) {
                       if (snapshot.connectionState == ConnectionState.waiting) {
-                        return const Center(child: CircularProgressIndicator(color: colorDarkBrown));
+                        return const Center(
+                          child: CircularProgressIndicator(
+                            color: colorDarkBrown,
+                          ),
+                        );
                       }
-                      final docs = snapshot.data?.docs.where((d) {
-                            final data = d.data() as Map<String, dynamic>? ?? {};
-                            final likedBy = data['liked_by'] is List ? data['liked_by'] : [];
-                            return likedBy.contains(user?.uid);
-                          }).toList() ??
-                          [];
-                      return _buildRecipeList(context, docs, user?.uid);
+                      final docs = (snapshot.data ?? []).where((data) {
+                        final likedBy =
+                            data['liked_by'] is List ? data['liked_by'] : [];
+                        return likedBy.contains(user?.id);
+                      }).toList();
+                      return _buildRecipeList(context, docs, user?.id);
                     },
                   ),
-                  _buildMyDiscussionsTab(user?.uid ?? ''),
+                  _buildMyDiscussionsTab(user?.id ?? ''),
                 ],
               ),
             )
@@ -269,6 +337,7 @@ class ProfileScreen extends StatelessWidget {
   }
 
   Widget _buildMyDiscussionsTab(String currentUserId) {
+    final supabase = Supabase.instance.client;
     return DefaultTabController(
       length: 2,
       child: Column(
@@ -285,55 +354,124 @@ class ProfileScreen extends StatelessWidget {
           Expanded(
             child: TabBarView(
               children: [
-                StreamBuilder<QuerySnapshot>(
-                  stream: FirebaseFirestore.instance.collection('COMMUNITY_POSTS').where('author_id', isEqualTo: currentUserId).snapshots(),
+                StreamBuilder(
+                  stream: supabase
+                      .from('community_posts')
+                      .stream(primaryKey: ['id'])
+                      .eq('author_id', currentUserId),
                   builder: (context, snapshot) {
                     if (snapshot.connectionState == ConnectionState.waiting) {
-                      return const Center(child: CircularProgressIndicator(color: colorDarkBrown));
+                      return const Center(
+                        child: CircularProgressIndicator(
+                          color: colorDarkBrown,
+                        ),
+                      );
                     }
-                    final docs = snapshot.data?.docs ?? [];
+                    final docs = snapshot.data ?? [];
                     return _buildMyPostList(context, docs);
                   },
                 ),
-                StreamBuilder<QuerySnapshot>(
-                  stream: FirebaseFirestore.instance.collection('COMMUNITY_REPLIES').where('author_id', isEqualTo: currentUserId).snapshots(),
+                StreamBuilder(
+                  stream: supabase
+                      .from('community_replies')
+                      .stream(primaryKey: ['id'])
+                      .eq('author_id', currentUserId),
                   builder: (context, snapshot) {
                     if (snapshot.connectionState == ConnectionState.waiting) {
-                      return const Center(child: CircularProgressIndicator(color: colorDarkBrown));
+                      return const Center(
+                        child: CircularProgressIndicator(
+                          color: colorDarkBrown,
+                        ),
+                      );
                     }
-                    final docs = snapshot.data?.docs ?? [];
+                    final docs = snapshot.data ?? [];
                     if (docs.isEmpty) {
-                      return const Center(child: Text('Belum ada komentar Anda.', style: TextStyle(color: colorWarmGray, fontSize: 13)));
+                      return const Center(
+                        child: Text(
+                          'Belum ada komentar Anda.',
+                          style: TextStyle(color: colorWarmGray, fontSize: 13),
+                        ),
+                      );
                     }
 
                     return ListView.builder(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
                       itemCount: docs.length,
                       itemBuilder: (context, index) {
-                        final doc = docs[index];
-                        final data = doc.data() as Map<String, dynamic>;
-                        final String postId = data['post_id'] ?? '';
+                        final data = docs[index];
+                        final String replyId = data['id']?.toString() ?? '';
+                        final String postId = data['post_id']?.toString() ?? '';
 
                         return buildGlassCard(
                           margin: const EdgeInsets.only(bottom: 10),
                           radius: 16,
                           child: ListTile(
-                            title: Text(data['content'] ?? '', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: colorDarkBrown)),
-                            subtitle: Text('Di Post: "${data['post_title'] ?? 'Diskusi'}"\n${formatTimeAgo(data['created_at'])}', style: const TextStyle(fontSize: 11, color: colorWarmGray)),
+                            title: Text(
+                              data['content']?.toString() ?? '',
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: colorDarkBrown,
+                              ),
+                            ),
+                            subtitle: Text(
+                              'Di Post: "${data['post_title'] ?? 'Diskusi'}"\n${formatTimeAgo(data['created_at'])}',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: colorWarmGray,
+                              ),
+                            ),
                             trailing: IconButton(
-                              icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent, size: 20),
+                              icon: const Icon(
+                                Icons.delete_outline_rounded,
+                                color: Colors.redAccent,
+                                size: 20,
+                              ),
                               onPressed: () async {
-                                await doc.reference.delete();
+                                await supabase
+                                    .from('community_replies')
+                                    .delete()
+                                    .eq('id', replyId);
                                 if (postId.isNotEmpty) {
-                                  await FirebaseFirestore.instance.collection('COMMUNITY_POSTS').doc(postId).update({'reply_count': FieldValue.increment(-1)});
+                                  final postRow = await supabase
+                                      .from('community_posts')
+                                      .select('reply_count')
+                                      .eq('id', postId)
+                                      .maybeSingle();
+                                  if (postRow != null) {
+                                    final currentCount =
+                                        (postRow['reply_count'] as int?) ?? 0;
+                                    await supabase
+                                        .from('community_posts')
+                                        .update({
+                                      'reply_count': currentCount > 0
+                                          ? currentCount - 1
+                                          : 0,
+                                    }).eq('id', postId);
+                                  }
                                 }
                               },
                             ),
                             onTap: () async {
                               if (postId.isNotEmpty) {
-                                final postDoc = await FirebaseFirestore.instance.collection('COMMUNITY_POSTS').doc(postId).get();
-                                if (postDoc.exists && context.mounted) {
-                                  Navigator.push(context, MaterialPageRoute(builder: (context) => PostDetailScreen(postId: postId, postData: postDoc.data()!)));
+                                final postDoc = await supabase
+                                    .from('community_posts')
+                                    .select()
+                                    .eq('id', postId)
+                                    .maybeSingle();
+                                if (postDoc != null && context.mounted) {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (context) => PostDetailScreen(
+                                        postId: postId,
+                                        postData: postDoc,
+                                      ),
+                                    ),
+                                  );
                                 }
                               }
                             },
@@ -351,19 +489,27 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildRecipeList(BuildContext context, List<QueryDocumentSnapshot> docs, String? currentUserId) {
+  Widget _buildRecipeList(
+    BuildContext context,
+    List docs,
+    String? currentUserId,
+  ) {
     if (docs.isEmpty) {
-      return const Center(child: Text('Belum ada resep.', style: TextStyle(color: colorWarmGray, fontSize: 13)));
+      return const Center(
+        child: Text(
+          'Belum ada resep.',
+          style: TextStyle(color: colorWarmGray, fontSize: 13),
+        ),
+      );
     }
 
     return ListView.builder(
       padding: const EdgeInsets.only(left: 16, right: 16, top: 4, bottom: 200),
       itemCount: docs.length,
       itemBuilder: (context, index) {
-        final doc = docs[index];
-        final data = doc.data() as Map<String, dynamic>? ?? {};
+        final data = docs[index];
         final isPublic = data['is_public'] ?? true;
-        final docId = doc.id;
+        final docId = data['id']?.toString() ?? '';
         final isOwner = data['creator_id'] == currentUserId;
 
         return buildGlassCard(
@@ -384,60 +530,120 @@ class ProfileScreen extends StatelessWidget {
             ),
             title: Text(
               data['title']?.toString() ?? 'Tanpa Judul',
-              style: const TextStyle(fontWeight: FontWeight.bold, color: colorDarkBrown, fontSize: 14),
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                color: colorDarkBrown,
+                fontSize: 14,
+              ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
             subtitle: Text(
               isPublic ? '🌍 Publik' : '🔒 Privat',
-              style: TextStyle(color: isPublic ? Colors.green.shade700 : colorSoftPeach, fontWeight: FontWeight.bold, fontSize: 11),
+              style: TextStyle(
+                color: isPublic ? Colors.green.shade700 : colorSoftPeach,
+                fontWeight: FontWeight.bold,
+                fontSize: 11,
+              ),
             ),
             trailing: isOwner
                 ? PopupMenuButton<String>(
-                    icon: const Icon(Icons.more_vert_rounded, color: colorDarkBrown, size: 20),
+                    icon: const Icon(
+                      Icons.more_vert_rounded,
+                      color: colorDarkBrown,
+                      size: 20,
+                    ),
                     color: colorLightPeach,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
                     onSelected: (value) async {
                       if (value == 'edit') {
                         if (!context.mounted) return;
-                        Navigator.push(context, MaterialPageRoute(builder: (context) => CreateRecipeScreen(recipeId: docId, initialData: data)));
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => CreateRecipeScreen(
+                              recipeId: docId,
+                              initialData: data,
+                            ),
+                          ),
+                        );
                       } else if (value == 'toggle') {
-                        FirebaseFirestore.instance.collection('RECIPES').doc(docId).update({'is_public': !isPublic});
+                        await Supabase.instance.client
+                            .from('recipes')
+                            .update({'is_public': !isPublic})
+                            .eq('id', docId);
                       } else if (value == 'delete') {
-                        FirebaseFirestore.instance.collection('RECIPES').doc(docId).delete();
+                        await Supabase.instance.client
+                            .from('recipes')
+                            .delete()
+                            .eq('id', docId);
                       }
                     },
-                    itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
-                      const PopupMenuItem(value: 'edit', child: Text('Ubah Resep')),
-                      const PopupMenuItem(value: 'toggle', child: Text('Ubah Privasi')),
-                      const PopupMenuItem(value: 'delete', child: Text('Hapus', style: TextStyle(color: Colors.red)))
+                    itemBuilder: (BuildContext context) => [
+                      const PopupMenuItem(
+                        value: 'edit',
+                        child: Text('Ubah Resep'),
+                      ),
+                      const PopupMenuItem(
+                        value: 'toggle',
+                        child: Text('Ubah Privasi'),
+                      ),
+                      const PopupMenuItem(
+                        value: 'delete',
+                        child: Text(
+                          'Hapus',
+                          style: TextStyle(color: Colors.red),
+                        ),
+                      )
                     ],
                   )
-                : const Icon(Icons.arrow_forward_ios_rounded, size: 12, color: colorDarkBrown),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => BrewSetupScreen(recipeData: data))),
+                : const Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    size: 12,
+                    color: colorDarkBrown,
+                  ),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => BrewSetupScreen(recipeData: data),
+              ),
+            ),
           ),
         );
       },
     );
   }
 
-  Widget _buildMyPostList(BuildContext context, List<QueryDocumentSnapshot> docs) {
+  Widget _buildMyPostList(
+    BuildContext context,
+    List docs,
+  ) {
     if (docs.isEmpty) {
-      return const Center(child: Text('Belum ada postingan.', style: TextStyle(color: colorWarmGray, fontSize: 13)));
+      return const Center(
+        child: Text(
+          'Belum ada postingan.',
+          style: TextStyle(color: colorWarmGray, fontSize: 13),
+        ),
+      );
     }
 
     return ListView.builder(
       padding: const EdgeInsets.only(left: 16, right: 16, top: 4, bottom: 200),
       itemCount: docs.length,
       itemBuilder: (context, index) {
-        final doc = docs[index];
-        final data = doc.data() as Map<String, dynamic>? ?? {};
+        final data = docs[index];
+        final postId = data['id']?.toString() ?? '';
 
         return buildGlassCard(
           margin: const EdgeInsets.only(bottom: 10),
           radius: 16,
           child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 4,
+            ),
             title: Text(
               data['content']?.toString() ?? '',
               maxLines: 1,
@@ -451,16 +657,33 @@ class ProfileScreen extends StatelessWidget {
             trailing: PopupMenuButton<String>(
               color: colorLightPeach,
               icon: const Icon(Icons.more_vert_rounded, size: 20),
-              onSelected: (value) {
+              onSelected: (value) async {
                 if (value == 'delete') {
-                  FirebaseFirestore.instance.collection('COMMUNITY_POSTS').doc(doc.id).delete();
+                  await Supabase.instance.client
+                      .from('community_posts')
+                      .delete()
+                      .eq('id', postId);
                 }
               },
               itemBuilder: (c) => [
-                const PopupMenuItem(value: 'delete', child: Text('Hapus', style: TextStyle(color: Colors.red, fontSize: 13)))
+                const PopupMenuItem(
+                  value: 'delete',
+                  child: Text(
+                    'Hapus',
+                    style: TextStyle(color: Colors.red, fontSize: 13),
+                  ),
+                )
               ],
             ),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => PostDetailScreen(postId: doc.id, postData: data))),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => PostDetailScreen(
+                  postId: postId,
+                  postData: data,
+                ),
+              ),
+            ),
           ),
         );
       },

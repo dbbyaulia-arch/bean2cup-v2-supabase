@@ -1,8 +1,7 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/services/cloudinary_service.dart';
@@ -25,12 +24,14 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   void initState() {
     super.initState();
     if (widget.initialData != null) {
-      _contentController.text = widget.initialData!['content']?.toString() ?? '';
+      _contentController.text =
+          widget.initialData!['content']?.toString() ?? '';
     }
   }
 
   Future<void> _pickImage() async {
-    final XFile? image = await ImagePicker().pickImage(source: ImageSource.gallery);
+    final XFile? image =
+        await ImagePicker().pickImage(source: ImageSource.gallery);
     if (image != null && mounted) {
       setState(() {
         _selectedImage = image;
@@ -44,7 +45,8 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       _isSaving = true;
     });
     try {
-      final user = FirebaseAuth.instance.currentUser;
+      final supabase = Supabase.instance.client;
+      final user = supabase.auth.currentUser;
       String imageUrl = widget.initialData?['image_url']?.toString() ?? '';
 
       if (_selectedImage != null) {
@@ -54,7 +56,11 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         } else {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Gagal mengunggah media. Pastikan koneksi lancar dan preset Cloudinary mendukung video/gambar.')),
+              const SnackBar(
+                content: Text(
+                  'Gagal mengunggah media. Pastikan koneksi lancar dan preset Cloudinary mendukung video/gambar.',
+                ),
+              ),
             );
           }
           return;
@@ -67,20 +73,34 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       };
 
       if (widget.postId == null) {
-        postData['author_id'] = user?.uid ?? '';
-        postData['author_name'] = user?.displayName ?? 'Barista Baru';
-        postData['author_photo'] = user?.photoURL ?? '';
+        final authorName = user?.userMetadata?['full_name']?.toString() ??
+            user?.userMetadata?['name']?.toString() ??
+            user?.email?.split('@').first ??
+            'Barista Baru';
+        final authorPhoto = user?.userMetadata?['avatar_url']?.toString() ??
+            user?.userMetadata?['picture']?.toString() ??
+            '';
+
+        postData['author_id'] = user?.id;
+        postData['author_name'] = authorName;
+        postData['author_photo'] = authorPhoto;
         postData['reply_count'] = 0;
-        postData['liked_by'] = [];
-        postData['created_at'] = FieldValue.serverTimestamp();
-        await FirebaseFirestore.instance.collection('COMMUNITY_POSTS').add(postData);
+        postData['liked_by'] = <String>[];
+        await supabase.from('community_posts').insert(postData);
       } else {
-        await FirebaseFirestore.instance.collection('COMMUNITY_POSTS').doc(widget.postId).update(postData);
+        await supabase
+            .from('community_posts')
+            .update(postData)
+            .eq('id', widget.postId!);
       }
 
       if (mounted) Navigator.pop(context);
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal: $e')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal: $e')),
+        );
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -95,7 +115,11 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     return AppBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        appBar: AppBar(title: Text(widget.postId == null ? 'Buat Diskusi' : 'Edit Postingan')),
+        appBar: AppBar(
+          title: Text(
+            widget.postId == null ? 'Buat Diskusi' : 'Edit Postingan',
+          ),
+        ),
         body: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: buildGlassCard(
@@ -121,14 +145,32 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                     child: _selectedImage != null
                         ? ClipRRect(
                             borderRadius: BorderRadius.circular(18),
-                            child: kIsWeb ? Image.network(_selectedImage!.path, fit: BoxFit.cover) : Image.file(File(_selectedImage!.path), fit: BoxFit.cover),
+                            child: kIsWeb
+                                ? Image.network(
+                                    _selectedImage!.path,
+                                    fit: BoxFit.cover,
+                                  )
+                                : Image.file(
+                                    File(_selectedImage!.path),
+                                    fit: BoxFit.cover,
+                                  ),
                           )
                         : const Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Icon(Icons.add_photo_alternate_rounded, size: 48, color: colorWarmGray),
+                              Icon(
+                                Icons.add_photo_alternate_rounded,
+                                size: 48,
+                                color: colorWarmGray,
+                              ),
                               SizedBox(height: 8),
-                              Text('Upload Foto (Opsional)', style: TextStyle(color: colorWarmGray, fontWeight: FontWeight.bold))
+                              Text(
+                                'Upload Foto (Opsional)',
+                                style: TextStyle(
+                                  color: colorWarmGray,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              )
                             ],
                           ),
                   ),
@@ -140,12 +182,23 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
                       backgroundColor: colorDarkBrown,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
                     ),
                     onPressed: _isSaving ? null : _savePost,
                     child: _isSaving
-                        ? const CircularProgressIndicator(color: colorLightPeach)
-                        : const Text('Kirim ke Komunitas', style: TextStyle(color: colorLightPeach, fontWeight: FontWeight.bold, fontSize: 16)),
+                        ? const CircularProgressIndicator(
+                            color: colorLightPeach,
+                          )
+                        : const Text(
+                            'Kirim ke Komunitas',
+                            style: TextStyle(
+                              color: colorLightPeach,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
+                          ),
                   ),
                 ),
               ],

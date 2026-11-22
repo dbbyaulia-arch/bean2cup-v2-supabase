@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/helpers.dart';
 
@@ -8,7 +7,11 @@ class PostDetailScreen extends StatefulWidget {
   final String postId;
   final Map<String, dynamic> postData;
 
-  const PostDetailScreen({super.key, required this.postId, required this.postData});
+  const PostDetailScreen({
+    super.key,
+    required this.postId,
+    required this.postData,
+  });
 
   @override
   State<PostDetailScreen> createState() => _PostDetailScreenState();
@@ -19,13 +22,30 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   bool _isReplying = false;
   Map<String, dynamic>? _selectedReplyTarget;
 
+  Future<void> _decrementReplyCount() async {
+    final supabase = Supabase.instance.client;
+    final postRow = await supabase
+        .from('community_posts')
+        .select('reply_count')
+        .eq('id', widget.postId)
+        .maybeSingle();
+    if (postRow != null) {
+      final currentCount = (postRow['reply_count'] as int?) ?? 0;
+      await supabase
+          .from('community_posts')
+          .update({'reply_count': currentCount > 0 ? currentCount - 1 : 0})
+          .eq('id', widget.postId);
+    }
+  }
+
   Future<void> _sendReply() async {
     if (_replyController.text.trim().isEmpty) return;
     setState(() {
       _isReplying = true;
     });
     try {
-      final user = FirebaseAuth.instance.currentUser;
+      final supabase = Supabase.instance.client;
+      final user = supabase.auth.currentUser;
       final replyText = _replyController.text.trim();
 
       String parentId = '';
@@ -33,50 +53,70 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       String replyToUid = '';
 
       if (_selectedReplyTarget != null) {
-        parentId = _selectedReplyTarget!['parent_id'] == '' || _selectedReplyTarget!['parent_id'] == null
-            ? _selectedReplyTarget!['id']
-            : _selectedReplyTarget!['parent_id'];
-        replyToName = _selectedReplyTarget!['author_name'] ?? '';
-        replyToUid = _selectedReplyTarget!['author_id'] ?? '';
+        parentId = _selectedReplyTarget!['parent_id'] == '' ||
+                _selectedReplyTarget!['parent_id'] == null
+            ? _selectedReplyTarget!['id'].toString()
+            : _selectedReplyTarget!['parent_id'].toString();
+        replyToName = _selectedReplyTarget!['author_name']?.toString() ?? '';
+        replyToUid = _selectedReplyTarget!['author_id']?.toString() ?? '';
       }
+
+      final authorName = user?.userMetadata?['full_name']?.toString() ??
+          user?.userMetadata?['name']?.toString() ??
+          user?.email?.split('@').first ??
+          'Barista Baru';
+      final authorPhoto = user?.userMetadata?['avatar_url']?.toString() ??
+          user?.userMetadata?['picture']?.toString() ??
+          '';
 
       final Map<String, dynamic> replyData = {
         'post_id': widget.postId,
-        'post_title': widget.postData['content']?.toString() ?? 'Postingan Komunitas',
+        'post_title':
+            widget.postData['content']?.toString() ?? 'Postingan Komunitas',
         'content': replyText,
-        'author_id': user?.uid ?? '',
-        'author_name': user?.displayName ?? 'Barista Baru',
-        'author_photo': user?.photoURL ?? '',
-        'created_at': FieldValue.serverTimestamp(),
+        'author_id': user?.id,
+        'author_name': authorName,
+        'author_photo': authorPhoto,
         'parent_id': parentId,
         'reply_to_name': replyToName,
       };
 
-      await FirebaseFirestore.instance.collection('COMMUNITY_REPLIES').add(replyData);
-      await FirebaseFirestore.instance.collection('COMMUNITY_POSTS').doc(widget.postId).update({'reply_count': FieldValue.increment(1)});
+      await supabase.from('community_replies').insert(replyData);
 
-      final String postOwnerId = widget.postData['author_id']?.toString() ?? '';
+      final postRow = await supabase
+          .from('community_posts')
+          .select('reply_count')
+          .eq('id', widget.postId)
+          .maybeSingle();
+      final currentCount = (postRow?['reply_count'] as int?) ?? 0;
+      await supabase
+          .from('community_posts')
+          .update({'reply_count': currentCount + 1})
+          .eq('id', widget.postId);
+
+      final String postOwnerId =
+          widget.postData['author_id']?.toString() ?? '';
 
       if (user != null) {
-        if (replyToUid.isNotEmpty && user.uid != replyToUid) {
-          await FirebaseFirestore.instance.collection('NOTIFICATIONS').add({
+        if (replyToUid.isNotEmpty && user.id != replyToUid) {
+          await supabase.from('notifications').insert({
             'target_id': replyToUid,
             'title': 'Komentar Anda Dibalas 💬',
-            'message': '${user.displayName ?? "Seseorang"} membalas balasan Anda: "$replyText"',
+            'message': '$authorName membalas balasan Anda: "$replyText"',
             'is_read': false,
             'post_id': widget.postId,
-            'created_at': FieldValue.serverTimestamp(),
           });
         }
 
-        if (postOwnerId.isNotEmpty && user.uid != postOwnerId && replyToUid != postOwnerId) {
-          await FirebaseFirestore.instance.collection('NOTIFICATIONS').add({
+        if (postOwnerId.isNotEmpty &&
+            user.id != postOwnerId &&
+            replyToUid != postOwnerId) {
+          await supabase.from('notifications').insert({
             'target_id': postOwnerId,
             'title': 'Diskusi Anda Mendapat Tanggapan 💬',
-            'message': '${user.displayName ?? "Seseorang"} ikut berkomentar di thread Anda.',
+            'message': '$authorName ikut berkomentar di thread Anda.',
             'is_read': false,
             'post_id': widget.postId,
-            'created_at': FieldValue.serverTimestamp(),
           });
         }
       }
@@ -89,7 +129,11 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         FocusScope.of(context).unfocus();
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal: $e')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal: $e')),
+        );
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -101,6 +145,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final supabase = Supabase.instance.client;
     final data = widget.postData;
     return AppBackground(
       child: Scaffold(
@@ -127,7 +172,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                   width: 48,
                                   height: 48,
                                   fit: BoxFit.cover,
-                                  errorBuilder: (c, e, s) => const Icon(Icons.person, color: colorWarmGray),
+                                  errorBuilder: (c, e, s) => const Icon(
+                                    Icons.person,
+                                    color: colorWarmGray,
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: 12),
@@ -135,53 +183,92 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(data['author_name']?.toString() ?? 'Anonim', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: colorDarkBrown)),
-                                    Text(formatTimeAgo(data['created_at']), style: const TextStyle(fontSize: 12, color: colorWarmGray))
+                                    Text(
+                                      data['author_name']?.toString() ??
+                                          'Anonim',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 16,
+                                        color: colorDarkBrown,
+                                      ),
+                                    ),
+                                    Text(
+                                      formatTimeAgo(data['created_at']),
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: colorWarmGray,
+                                      ),
+                                    )
                                   ],
                                 ),
                               )
                             ],
                           ),
                           const SizedBox(height: 20),
-                          Text(data['content']?.toString() ?? '', style: const TextStyle(fontSize: 15, height: 1.6, color: colorDarkBrown)),
+                          Text(
+                            data['content']?.toString() ?? '',
+                            style: const TextStyle(
+                              fontSize: 15,
+                              height: 1.6,
+                              color: colorDarkBrown,
+                            ),
+                          ),
                         ],
                       ),
                     ),
                     const SizedBox(height: 32),
-                    const Text('Komentar', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: colorDarkBrown)),
+                    const Text(
+                      'Komentar',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 18,
+                        color: colorDarkBrown,
+                      ),
+                    ),
                     const SizedBox(height: 16),
-                    StreamBuilder<QuerySnapshot>(
-                      stream: FirebaseFirestore.instance
-                          .collection('COMMUNITY_REPLIES')
-                          .where('post_id', isEqualTo: widget.postId)
-                          .snapshots(),
+                    StreamBuilder<List>(
+                      stream: supabase
+                          .from('community_replies')
+                          .stream(primaryKey: ['id'])
+                          .eq('post_id', widget.postId),
                       builder: (context, snapshot) {
-                        if (snapshot.connectionState == ConnectionState.waiting) {
-                          return const Center(child: CircularProgressIndicator(color: colorDarkBrown));
+                        if (snapshot.connectionState ==
+                            ConnectionState.waiting) {
+                          return const Center(
+                            child: CircularProgressIndicator(
+                              color: colorDarkBrown,
+                            ),
+                          );
                         }
-                        final docs = snapshot.data?.docs ?? [];
+                        final docs = snapshot.data ?? [];
                         if (docs.isEmpty) {
-                          return const Text('Belum ada komentar. Beri tanggapanmu!', style: TextStyle(color: colorWarmGray));
+                          return const Text(
+                            'Belum ada komentar. Beri tanggapanmu!',
+                            style: TextStyle(color: colorWarmGray),
+                          );
                         }
 
-                        List<QueryDocumentSnapshot> sortedReplies = List.from(docs);
+                        final sortedReplies =
+                            List.from(docs);
                         sortedReplies.sort((a, b) {
-                          final aData = a.data() as Map<String, dynamic>;
-                          final bData = b.data() as Map<String, dynamic>;
-                          final aTime = aData['created_at'] as Timestamp?;
-                          final bTime = bData['created_at'] as Timestamp?;
+                          final aTime = DateTime.tryParse(
+                            a['created_at']?.toString() ?? '',
+                          );
+                          final bTime = DateTime.tryParse(
+                            b['created_at']?.toString() ?? '',
+                          );
                           if (aTime == null || bTime == null) return 0;
                           return aTime.compareTo(bTime);
                         });
 
-                        final mainComments = sortedReplies.where((d) {
-                          final rData = d.data() as Map<String, dynamic>;
-                          return rData['parent_id'] == null || rData['parent_id'] == '';
+                        final mainComments = sortedReplies.where((rData) {
+                          return rData['parent_id'] == null ||
+                              rData['parent_id'] == '';
                         }).toList();
 
-                        final nestedReplies = sortedReplies.where((d) {
-                          final rData = d.data() as Map<String, dynamic>;
-                          return rData['parent_id'] != null && rData['parent_id'] != '';
+                        final nestedReplies = sortedReplies.where((rData) {
+                          return rData['parent_id'] != null &&
+                              rData['parent_id'] != '';
                         }).toList();
 
                         return ListView.builder(
@@ -189,12 +276,15 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                           physics: const NeverScrollableScrollPhysics(),
                           itemCount: mainComments.length,
                           itemBuilder: (context, mIndex) {
-                            final mDoc = mainComments[mIndex];
-                            final mData = mDoc.data() as Map<String, dynamic>;
-                            final mUser = FirebaseAuth.instance.currentUser;
+                            final mData = mainComments[mIndex];
+                            final mId = mData['id']?.toString() ?? '';
+                            final mUser = supabase.auth.currentUser;
 
                             final currentChildren = nestedReplies
-                                .where((childDoc) => (childDoc.data() as Map<String, dynamic>)['parent_id'] == mDoc.id)
+                                .where(
+                                  (childData) =>
+                                      childData['parent_id']?.toString() == mId,
+                                )
                                 .toList();
 
                             return Padding(
@@ -203,10 +293,19 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Row(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       ClipOval(
-                                        child: Image.network(mData['author_photo']?.toString() ?? '', width: 36, height: 36, fit: BoxFit.cover, errorBuilder: (c, e, s) => const Icon(Icons.person)),
+                                        child: Image.network(
+                                          mData['author_photo']?.toString() ??
+                                              '',
+                                          width: 36,
+                                          height: 36,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (c, e, s) =>
+                                              const Icon(Icons.person),
+                                        ),
                                       ),
                                       const SizedBox(width: 10),
                                       Expanded(
@@ -214,37 +313,77 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                           radius: 18,
                                           padding: const EdgeInsets.all(12),
                                           child: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
                                             children: [
                                               Row(
-                                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment
+                                                        .spaceBetween,
                                                 children: [
-                                                  Text(mData['author_name']?.toString() ?? 'Anonim', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: colorDarkBrown)),
-                                                  if (mData['author_id'] == mUser?.uid)
+                                                  Text(
+                                                    mData['author_name']
+                                                            ?.toString() ??
+                                                        'Anonim',
+                                                    style: const TextStyle(
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                      fontSize: 13,
+                                                      color: colorDarkBrown,
+                                                    ),
+                                                  ),
+                                                  if (mData['author_id'] ==
+                                                      mUser?.id)
                                                     IconButton(
-                                                      icon: const Icon(Icons.delete_outline_rounded, size: 16, color: Colors.redAccent),
+                                                      icon: const Icon(
+                                                        Icons
+                                                            .delete_outline_rounded,
+                                                        size: 16,
+                                                        color: Colors.redAccent,
+                                                      ),
                                                       onPressed: () async {
-                                                        await mDoc.reference.delete();
-                                                        await FirebaseFirestore.instance.collection('COMMUNITY_POSTS').doc(widget.postId).update({'reply_count': FieldValue.increment(-1)});
+                                                        await supabase
+                                                            .from(
+                                                              'community_replies',
+                                                            )
+                                                            .delete()
+                                                            .eq('id', mId);
+                                                        await _decrementReplyCount();
                                                       },
                                                     )
                                                 ],
                                               ),
                                               const SizedBox(height: 4),
-                                              Text(mData['content']?.toString() ?? '', style: const TextStyle(fontSize: 13, color: colorDarkBrown)),
+                                              Text(
+                                                mData['content']?.toString() ??
+                                                    '',
+                                                style: const TextStyle(
+                                                  fontSize: 13,
+                                                  color: colorDarkBrown,
+                                                ),
+                                              ),
                                               const SizedBox(height: 6),
                                               GestureDetector(
                                                 onTap: () {
                                                   setState(() {
                                                     _selectedReplyTarget = {
-                                                      'id': mDoc.id,
-                                                      'author_id': mData['author_id'],
-                                                      'author_name': mData['author_name'],
+                                                      'id': mId,
+                                                      'author_id':
+                                                          mData['author_id'],
+                                                      'author_name':
+                                                          mData['author_name'],
                                                       'parent_id': '',
                                                     };
                                                   });
                                                 },
-                                                child: const Text('Balas', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: colorDarkBrown)),
+                                                child: const Text(
+                                                  'Balas',
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: colorDarkBrown,
+                                                  ),
+                                                ),
                                               )
                                             ],
                                           ),
@@ -252,17 +391,34 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                       )
                                     ],
                                   ),
-                                  ...currentChildren.map((cDoc) {
-                                    final cData = cDoc.data() as Map<String, dynamic>;
-                                    final cPrefix = cData['reply_to_name'] != null && cData['reply_to_name'] != '' ? "Membalas @${cData['reply_to_name']} " : "";
+                                  ...currentChildren.map((cData) {
+                                    final cId = cData['id']?.toString() ?? '';
+                                    final cPrefix =
+                                        cData['reply_to_name'] != null &&
+                                                cData['reply_to_name'] != ''
+                                            ? "Membalas @${cData['reply_to_name']} "
+                                            : "";
 
                                     return Padding(
-                                      padding: const EdgeInsets.only(left: 46.0, top: 10.0),
+                                      padding: const EdgeInsets.only(
+                                        left: 46.0,
+                                        top: 10.0,
+                                      ),
                                       child: Row(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
                                         children: [
                                           ClipOval(
-                                            child: Image.network(cData['author_photo']?.toString() ?? '', width: 28, height: 28, fit: BoxFit.cover, errorBuilder: (c, e, s) => const Icon(Icons.person)),
+                                            child: Image.network(
+                                              cData['author_photo']
+                                                      ?.toString() ??
+                                                  '',
+                                              width: 28,
+                                              height: 28,
+                                              fit: BoxFit.cover,
+                                              errorBuilder: (c, e, s) =>
+                                                  const Icon(Icons.person),
+                                            ),
                                           ),
                                           const SizedBox(width: 8),
                                           Expanded(
@@ -270,18 +426,43 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                               radius: 16,
                                               padding: const EdgeInsets.all(10),
                                               child: Column(
-                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
                                                 children: [
                                                   Row(
-                                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                                    mainAxisAlignment:
+                                                        MainAxisAlignment
+                                                            .spaceBetween,
                                                     children: [
-                                                      Text(cData['author_name']?.toString() ?? 'Anonim', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: colorDarkBrown)),
-                                                      if (cData['author_id'] == mUser?.uid)
+                                                      Text(
+                                                        cData['author_name']
+                                                                ?.toString() ??
+                                                            'Anonim',
+                                                        style: const TextStyle(
+                                                          fontWeight:
+                                                              FontWeight.bold,
+                                                          fontSize: 12,
+                                                          color: colorDarkBrown,
+                                                        ),
+                                                      ),
+                                                      if (cData['author_id'] ==
+                                                          mUser?.id)
                                                         IconButton(
-                                                          icon: const Icon(Icons.delete_outline_rounded, size: 14, color: Colors.redAccent),
+                                                          icon: const Icon(
+                                                            Icons
+                                                                .delete_outline_rounded,
+                                                            size: 14,
+                                                            color: Colors
+                                                                .redAccent,
+                                                          ),
                                                           onPressed: () async {
-                                                            await cDoc.reference.delete();
-                                                            await FirebaseFirestore.instance.collection('COMMUNITY_POSTS').doc(widget.postId).update({'reply_count': FieldValue.increment(-1)});
+                                                            await supabase
+                                                                .from(
+                                                                  'community_replies',
+                                                                )
+                                                                .delete()
+                                                                .eq('id', cId);
+                                                            await _decrementReplyCount();
                                                           },
                                                         )
                                                     ],
@@ -289,11 +470,29 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                   const SizedBox(height: 2),
                                                   RichText(
                                                     text: TextSpan(
-                                                      style: const TextStyle(fontSize: 12, color: colorDarkBrown, fontFamily: 'Sans'),
+                                                      style: const TextStyle(
+                                                        fontSize: 12,
+                                                        color: colorDarkBrown,
+                                                        fontFamily: 'Sans',
+                                                      ),
                                                       children: [
                                                         if (cPrefix.isNotEmpty)
-                                                          TextSpan(text: cPrefix, style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.blueAccent)),
-                                                        TextSpan(text: cData['content']?.toString() ?? ''),
+                                                          TextSpan(
+                                                            text: cPrefix,
+                                                            style:
+                                                                const TextStyle(
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w600,
+                                                              color: Colors
+                                                                  .blueAccent,
+                                                            ),
+                                                          ),
+                                                        TextSpan(
+                                                          text: cData['content']
+                                                                  ?.toString() ??
+                                                              '',
+                                                        ),
                                                       ],
                                                     ),
                                                   ),
@@ -302,14 +501,24 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                     onTap: () {
                                                       setState(() {
                                                         _selectedReplyTarget = {
-                                                          'id': cDoc.id,
-                                                          'author_id': cData['author_id'],
-                                                          'author_name': cData['author_name'],
-                                                          'parent_id': mDoc.id,
+                                                          'id': cId,
+                                                          'author_id': cData[
+                                                              'author_id'],
+                                                          'author_name': cData[
+                                                              'author_name'],
+                                                          'parent_id': mId,
                                                         };
                                                       });
                                                     },
-                                                    child: const Text('Balas', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: colorDarkBrown)),
+                                                    child: const Text(
+                                                      'Balas',
+                                                      style: TextStyle(
+                                                        fontSize: 11,
+                                                        fontWeight:
+                                                            FontWeight.bold,
+                                                        color: colorDarkBrown,
+                                                      ),
+                                                    ),
                                                   )
                                                 ],
                                               ),
@@ -332,10 +541,19 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
             ),
             SafeArea(
               child: Container(
-                padding: EdgeInsets.only(left: 16, right: 16, top: 12, bottom: MediaQuery.of(context).viewInsets.bottom + 12),
+                padding: EdgeInsets.only(
+                  left: 16,
+                  right: 16,
+                  top: 12,
+                  bottom: MediaQuery.of(context).viewInsets.bottom + 12,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.white.withAlpha((0.85 * 255).toInt()),
-                  border: Border(top: BorderSide(color: Colors.white.withAlpha((0.8 * 255).toInt()))),
+                  border: Border(
+                    top: BorderSide(
+                      color: Colors.white.withAlpha((0.8 * 255).toInt()),
+                    ),
+                  ),
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -347,12 +565,21 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                           children: [
                             Text(
                               'Membalas @${_selectedReplyTarget!['author_name']}',
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.blueAccent),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.blueAccent,
+                              ),
                             ),
                             const SizedBox(width: 8),
                             GestureDetector(
-                              onTap: () => setState(() => _selectedReplyTarget = null),
-                              child: const Icon(Icons.cancel, size: 16, color: colorWarmGray),
+                              onTap: () =>
+                                  setState(() => _selectedReplyTarget = null),
+                              child: const Icon(
+                                Icons.cancel,
+                                size: 16,
+                                color: colorWarmGray,
+                              ),
                             )
                           ],
                         ),
@@ -362,7 +589,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                         Expanded(
                           child: buildGlassTextField(
                             controller: _replyController,
-                            hint: _selectedReplyTarget == null ? 'Tulis komentar...' : 'Tulis balasan...',
+                            hint: _selectedReplyTarget == null
+                                ? 'Tulis komentar...'
+                                : 'Tulis balasan...',
                             maxLines: 1,
                           ),
                         ),
@@ -370,11 +599,25 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                         Container(
                           height: 46,
                           width: 46,
-                          decoration: const BoxDecoration(color: colorDarkBrown, shape: BoxShape.circle),
+                          decoration: const BoxDecoration(
+                            color: colorDarkBrown,
+                            shape: BoxShape.circle,
+                          ),
                           child: IconButton(
                             icon: _isReplying
-                                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: colorLightPeach, strokeWidth: 2))
-                                : const Icon(Icons.send_rounded, color: colorLightPeach, size: 18),
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      color: colorLightPeach,
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(
+                                    Icons.send_rounded,
+                                    color: colorLightPeach,
+                                    size: 18,
+                                  ),
                             onPressed: _isReplying ? null : _sendReply,
                           ),
                         ),

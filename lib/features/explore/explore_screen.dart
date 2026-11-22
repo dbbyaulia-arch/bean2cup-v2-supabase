@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/theme/app_theme.dart';
 import '../recipe/brew_setup_screen.dart';
 import 'article_detail_screen.dart';
@@ -79,8 +79,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   Widget _buildRecipeSearchResults() {
-    return StreamBuilder<QuerySnapshot>(
-      stream: FirebaseFirestore.instance.collection('RECIPES').snapshots(),
+    return StreamBuilder<List>(
+      stream: Supabase.instance.client
+          .from('recipes')
+          .stream(primaryKey: ['id']),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(
@@ -90,16 +92,14 @@ class _ExploreScreenState extends State<ExploreScreen> {
             ),
           );
         }
-        final results = snapshot.data?.docs.where((doc) {
-              final data = doc.data() as Map<String, dynamic>? ?? {};
-              return (data['is_public'] ?? true) &&
-                  (data['title']
-                          ?.toString()
-                          .toLowerCase()
-                          .contains(_searchQuery) ??
-                      false);
-            }).toList() ??
-            [];
+        final results = (snapshot.data ?? []).where((data) {
+          return (data['is_public'] ?? true) == true &&
+              (data['title']
+                      ?.toString()
+                      .toLowerCase()
+                      .contains(_searchQuery) ??
+                  false);
+        }).toList();
 
         if (results.isEmpty) {
           return const Center(
@@ -119,7 +119,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           itemCount: results.length,
           itemBuilder: (context, index) {
-            final data = results[index].data() as Map<String, dynamic>;
+            final data = results[index];
             return buildGlassCard(
               margin: const EdgeInsets.only(bottom: 12),
               radius: 20,

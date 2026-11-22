@@ -1,8 +1,7 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/services/cloudinary_service.dart';
@@ -42,7 +41,8 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
 
       if (widget.initialData!['steps'] != null) {
         final rawSteps = widget.initialData!['steps'] as List<dynamic>;
-        _steps = rawSteps.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+        _steps =
+            rawSteps.map((e) => Map<String, dynamic>.from(e as Map)).toList();
       }
       if (widget.initialData!['ingredients'] != null) {
         _ingredients = List<String>.from(widget.initialData!['ingredients']);
@@ -85,6 +85,14 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
           setState(() {
             _steps[index]['content'] = url;
           });
+        } else if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Gagal upload media: ${lastCloudinaryError ?? 'Unknown error'}',
+              ),
+            ),
+          );
         }
       } catch (e) {
         if (mounted) {
@@ -141,7 +149,9 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
   Future<void> _saveRecipe() async {
     if (_titleController.text.trim().isEmpty || _steps.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Judul dan tahapan menyeduh wajib diisi!')),
+        const SnackBar(
+          content: Text('Judul dan tahapan menyeduh wajib diisi!'),
+        ),
       );
       return;
     }
@@ -154,16 +164,31 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
         _tools.where((element) => element.trim().isNotEmpty).toList();
 
     try {
-      final user = FirebaseAuth.instance.currentUser;
-      String thumbnailUrl = widget.initialData?['thumbnail'] ??
-          'https://images.unsplash.com/photo-1497935586351-b67a49e012bf?w=500';
+      final supabase = Supabase.instance.client;
+      final user = supabase.auth.currentUser;
+      final existingThumb = widget.initialData?['thumbnail']?.toString() ?? '';
+      String thumbnailUrl = existingThumb.isNotEmpty
+          ? existingThumb
+          : 'https://images.unsplash.com/photo-1497935586351-b67a49e012bf?w=500';
 
       if (_selectedThumbnail != null) {
         final url = await uploadMediaToCloudinary(_selectedThumbnail!);
-        if (url != null) thumbnailUrl = url;
+        if (url == null) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  'Gagal upload foto utama: ${lastCloudinaryError ?? 'Cek koneksi/Cloudinary'}',
+                ),
+              ),
+            );
+          }
+          return;
+        }
+        thumbnailUrl = url;
       }
 
-      final recipeData = {
+      final Map<String, dynamic> recipeData = {
         'title': _titleController.text.trim(),
         'description': _descController.text.trim(),
         'thumbnail': thumbnailUrl,
@@ -175,17 +200,20 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
       };
 
       if (widget.recipeId == null) {
-        recipeData['creator_id'] = user?.uid ?? '';
-        recipeData['author'] = user?.displayName ?? 'Barista';
-        recipeData['liked_by'] = [];
-        recipeData['created_at'] = FieldValue.serverTimestamp();
+        final authorName =
+            user?.userMetadata?['full_name']?.toString() ??
+                user?.email?.split('@').first ??
+                'Barista';
+        recipeData['creator_id'] = user?.id;
+        recipeData['author'] = authorName;
+        recipeData['liked_by'] = <String>[];
 
-        await FirebaseFirestore.instance.collection('RECIPES').add(recipeData);
+        await supabase.from('recipes').insert(recipeData);
       } else {
-        await FirebaseFirestore.instance
-            .collection('RECIPES')
-            .doc(widget.recipeId)
-            .update(recipeData);
+        await supabase
+            .from('recipes')
+            .update(recipeData)
+            .eq('id', widget.recipeId!);
       }
 
       if (mounted) Navigator.pop(context);
@@ -244,7 +272,9 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
-          title: Text(widget.recipeId == null ? 'Buat Resep Baru' : 'Edit Resep'),
+          title: Text(
+            widget.recipeId == null ? 'Buat Resep Baru' : 'Edit Resep',
+          ),
         ),
         body: Stack(
           children: [
@@ -264,10 +294,12 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
                             height: 140,
                             width: double.infinity,
                             decoration: BoxDecoration(
-                              color: Colors.white.withAlpha((0.4 * 255).toInt()),
+                              color: Colors.white
+                                  .withAlpha((0.4 * 255).toInt()),
                               borderRadius: BorderRadius.circular(20),
                               border: Border.all(
-                                color: Colors.white.withAlpha((0.8 * 255).toInt()),
+                                color: Colors.white
+                                    .withAlpha((0.8 * 255).toInt()),
                               ),
                             ),
                             child: _selectedThumbnail != null
@@ -284,7 +316,8 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
                                           ),
                                   )
                                 : (widget.initialData != null &&
-                                        widget.initialData!['thumbnail'] != null)
+                                        widget.initialData!['thumbnail'] !=
+                                            null)
                                     ? ClipRRect(
                                         borderRadius: BorderRadius.circular(18),
                                         child: Image.network(
@@ -293,7 +326,8 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
                                         ),
                                       )
                                     : const Column(
-                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
                                         children: [
                                           Icon(
                                             Icons.add_a_photo_rounded,
@@ -373,16 +407,21 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
                                       Icons.remove_circle_outline,
                                       color: Colors.redAccent,
                                     ),
-                                    onPressed: () =>
-                                        setState(() => _ingredients.removeAt(idx)),
+                                    onPressed: () => setState(
+                                      () => _ingredients.removeAt(idx),
+                                    ),
                                   )
                               ],
                             ),
                           );
                         }),
                         TextButton.icon(
-                          onPressed: () => setState(() => _ingredients.add('')),
-                          icon: const Icon(Icons.add_rounded, color: colorDarkBrown),
+                          onPressed: () =>
+                              setState(() => _ingredients.add('')),
+                          icon: const Icon(
+                            Icons.add_rounded,
+                            color: colorDarkBrown,
+                          ),
                           label: const Text(
                             'Tambah Bahan',
                             style: TextStyle(
@@ -437,7 +476,10 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
                         }),
                         TextButton.icon(
                           onPressed: () => setState(() => _tools.add('')),
-                          icon: const Icon(Icons.add_rounded, color: colorDarkBrown),
+                          icon: const Icon(
+                            Icons.add_rounded,
+                            color: colorDarkBrown,
+                          ),
                           label: const Text(
                             'Tambah Alat',
                             style: TextStyle(
@@ -559,7 +601,8 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
                                         backgroundColor: colorSoftPeach,
                                         elevation: 0,
                                       ),
-                                      onPressed: () => _showYouTubeInputDialog(idx),
+                                      onPressed: () =>
+                                          _showYouTubeInputDialog(idx),
                                       icon: const Icon(
                                         Icons.link_rounded,
                                         size: 16,
