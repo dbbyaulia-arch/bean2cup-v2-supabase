@@ -1,17 +1,22 @@
-# bean2cup
+# Bean2Cup v2 ☕
 
-A new Flutter project.
+An open-source specialty coffee brewing mobile application featuring interactive brewing timers, a community recipe catalog, real-time notifications, and a barista discussion forum. Built with **Flutter**, **Supabase**, and **Cloudinary**.
 
-## Getting Started
+---
 
-This project is a starting point for a Flutter application.
+## 🛠️ Tech Stack
 
-A few resources to get you started if this is your first Flutter project:
+- **Frontend:** Flutter (Dart)
+- **Backend & Authentication:** Supabase (PostgreSQL, Realtime Streams, Google Sign-In)
+- **Media Storage:** Cloudinary (Unsigned image & video uploads for recipes and posts)
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+---
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## 🚀 1. Getting Started (Run Locally)
+
+Before starting, make sure you have **Flutter SDK**, **Git**, and **VS Code** (or Android Studio) installed on your machine.
+
+1. **Clone the Repository:**
+   ```bash
+   git clone [https://github.com/USERNAME_GITHUB/bean2cup-v2-supabase.git](https://github.com/USERNAME_GITHUB/bean2cup-v2-supabase.git)
+   cd bean2cup-v2-supabase
