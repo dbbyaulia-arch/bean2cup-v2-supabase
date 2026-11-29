@@ -29,9 +29,27 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     }
   }
 
+  @override
+  void dispose() {
+    _contentController.dispose();
+    super.dispose();
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
   Future<void> _pickImage() async {
-    final XFile? image =
-        await ImagePicker().pickImage(source: ImageSource.gallery);
+    // Kompres foto sebelum diunggah agar upload ke Cloudinary lebih cepat
+    // dan tidak boros kuota (foto kamera HP bisa 5-10 MB).
+    final XFile? image = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1600,
+      imageQuality: 80,
+    );
     if (image != null && mounted) {
       setState(() {
         _selectedImage = image;
@@ -40,13 +58,23 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   }
 
   Future<void> _savePost() async {
-    if (_contentController.text.trim().isEmpty) return;
+    final content = _contentController.text.trim();
+    if (content.isEmpty) {
+      _showMessage('Tulis isi diskusinya dulu sebelum dikirim.');
+      return;
+    }
+
+    final supabase = Supabase.instance.client;
+    final user = supabase.auth.currentUser;
+    if (user == null) {
+      _showMessage('Kamu perlu login dulu untuk membuat postingan.');
+      return;
+    }
+
     setState(() {
       _isSaving = true;
     });
     try {
-      final supabase = Supabase.instance.client;
-      final user = supabase.auth.currentUser;
       String imageUrl = widget.initialData?['image_url']?.toString() ?? '';
 
       if (_selectedImage != null) {
@@ -54,34 +82,28 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         if (uploadedUrl != null) {
           imageUrl = uploadedUrl;
         } else {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text(
-                  'Gagal mengunggah media. Pastikan koneksi lancar dan preset Cloudinary mendukung video/gambar.',
-                ),
-              ),
-            );
-          }
+          _showMessage(
+            'Gagal mengunggah media. Pastikan koneksi lancar dan preset Cloudinary mendukung video/gambar.',
+          );
           return;
         }
       }
 
       final Map<String, dynamic> postData = {
-        'content': _contentController.text.trim(),
+        'content': content,
         'image_url': imageUrl,
       };
 
       if (widget.postId == null) {
-        final authorName = user?.userMetadata?['full_name']?.toString() ??
-            user?.userMetadata?['name']?.toString() ??
-            user?.email?.split('@').first ??
+        final authorName = user.userMetadata?['full_name']?.toString() ??
+            user.userMetadata?['name']?.toString() ??
+            user.email?.split('@').first ??
             'Barista Baru';
-        final authorPhoto = user?.userMetadata?['avatar_url']?.toString() ??
-            user?.userMetadata?['picture']?.toString() ??
+        final authorPhoto = user.userMetadata?['avatar_url']?.toString() ??
+            user.userMetadata?['picture']?.toString() ??
             '';
 
-        postData['author_id'] = user?.id;
+        postData['author_id'] = user.id;
         postData['author_name'] = authorName;
         postData['author_photo'] = authorPhoto;
         postData['reply_count'] = 0;
@@ -96,11 +118,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
 
       if (mounted) Navigator.pop(context);
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal: $e')),
-        );
-      }
+      _showMessage('Gagal: $e');
     } finally {
       if (mounted) {
         setState(() {
