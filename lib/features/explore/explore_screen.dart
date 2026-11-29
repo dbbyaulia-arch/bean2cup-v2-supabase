@@ -15,6 +15,15 @@ class ExploreScreen extends StatefulWidget {
 class _ExploreScreenState extends State<ExploreScreen> {
   final _searchController = TextEditingController();
   String _searchQuery = '';
+  String _category = 'Semua';
+  late final int _dailyFactIndex;
+
+  @override
+  void initState() {
+    super.initState();
+    // Stable for the lifetime of this screen, even when filters change.
+    _dailyFactIndex = math.Random().nextInt(4);
+  }
 
   @override
   void dispose() {
@@ -24,6 +33,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final typography = Theme.of(context).textTheme;
     return AppBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
@@ -55,21 +66,50 @@ class _ExploreScreenState extends State<ExploreScreen> {
                       setState(() => _searchQuery = value.toLowerCase().trim()),
                 ),
               ),
-              if (_searchQuery.isNotEmpty)
-                _buildRecipeSearchResults()
-              else ...[
-                _buildDailyFactBanner(),
-                _buildSectionTitle(
-                  'Ensiklopedia Biji Nusantara',
-                  'Tekan kartu biji kopi untuk membaca profil cerita & peta lengkap.',
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Jelajahi dunia kopi', style: typography.titleLarge?.copyWith(color: colors.onSurface, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 8),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final category in ['Semua', 'Biji Nusantara', 'Brewing', 'Resep'])
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: FilterChip(
+                                label: Text(category),
+                                selected: _category == category,
+                                onSelected: (_) => setState(() => _category = category),
+                                selectedColor: colors.primaryContainer,
+                                checkmarkColor: colors.onPrimaryContainer,
+                                labelStyle: typography.labelLarge?.copyWith(
+                                  color: _category == category ? colors.onPrimaryContainer : colors.onSurface,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
+              ),
+              if (_category == 'Semua' && _searchQuery.isEmpty) _buildDailyFactBanner(),
+              if (_category == 'Semua' || _category == 'Biji Nusantara') ...[
+                _buildSectionTitle('Ensiklopedia Biji Nusantara', 'Tekan kartu untuk membaca profil dan asal kopi.'),
                 _buildHorizontalAtlasList(),
                 const SizedBox(height: 24),
-                _buildSectionTitle(
-                  'Sains Penyeduhan (Brewing)',
-                  'Pahami teknik dasar ekstraksi secangkir kopi sempurna.',
-                ),
+              ],
+              if (_category == 'Semua' || _category == 'Brewing') ...[
+                _buildSectionTitle('Sains Penyeduhan (Brewing)', 'Pelajari teknik ekstraksi kopi.'),
                 _buildVerticalScienceList(context),
+              ],
+              if (_category == 'Resep' || (_category == 'Semua' && _searchQuery.isNotEmpty)) ...[
+                _buildSectionTitle('Resep Komunitas', 'Temukan resep publik dari Bean2Cup.'),
+                _buildRecipeSearchResults(),
               ],
             ],
           ),
@@ -84,6 +124,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
           .from('recipes')
           .stream(primaryKey: ['id']),
       builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: Text('Resep belum bisa dimuat. Periksa koneksi dan coba lagi.')),
+          );
+        }
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(
             child: Padding(
@@ -183,8 +229,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       }
     ];
 
-    final index = math.Random().nextInt(coffeeFacts.length);
-    final selectedFact = coffeeFacts[index];
+    final selectedFact = coffeeFacts[_dailyFactIndex];
 
     return GestureDetector(
       onTap: () {
@@ -331,14 +376,18 @@ class _ExploreScreenState extends State<ExploreScreen> {
       },
     ];
 
+    final query = _searchQuery;
+    final filteredBeans = beans.where((item) => query.isEmpty ||
+      '${item['title']} ${item['desc']} ${item['short']}'.toLowerCase().contains(query)).toList();
+    if (filteredBeans.isEmpty) return _emptySearchState();
     return SizedBox(
       height: 180,
       child: ListView.builder(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         scrollDirection: Axis.horizontal,
-        itemCount: beans.length,
+        itemCount: filteredBeans.length,
         itemBuilder: (context, index) {
-          final item = beans[index];
+          final item = filteredBeans[index];
           return GestureDetector(
             onTap: () {
               Navigator.push(
@@ -445,10 +494,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
       },
     ];
 
+    final filteredArticles = articles.where((article) => _searchQuery.isEmpty ||
+      '${article['title']} ${article['desc']} ${article['content']}'.toLowerCase().contains(_searchQuery)).toList();
+    if (filteredArticles.isEmpty) return _emptySearchState();
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(
-        children: articles.map((article) {
+        children: filteredArticles.map((article) {
           return buildGlassCard(
             margin: const EdgeInsets.only(bottom: 12),
             radius: 16,
@@ -507,4 +559,17 @@ class _ExploreScreenState extends State<ExploreScreen> {
       ),
     );
   }
+  Widget _emptySearchState() => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+    child: Center(
+      child: Column(
+        children: [
+          Icon(Icons.search_off_rounded, size: 36, color: Theme.of(context).colorScheme.onSurfaceVariant),
+          const SizedBox(height: 8),
+          Text('Belum ada hasil yang cocok.', style: Theme.of(context).textTheme.bodyMedium),
+        ],
+      ),
+    ),
+  );
+
 }
