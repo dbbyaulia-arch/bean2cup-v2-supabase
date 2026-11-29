@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../core/theme/app_theme.dart';
 import '../../core/utils/helpers.dart';
 import 'package:bean2cup/features/community/post_detail_screen.dart';
 import 'package:bean2cup/features/recipe/brew_setup_screen.dart';
@@ -12,10 +11,12 @@ class HomeScreen extends StatelessWidget {
 
   void _showNotificationCenter(BuildContext context, String currentUserId) {
     final supabase = Supabase.instance.client;
+    final colorScheme = Theme.of(context).colorScheme;
 
     showModalBottomSheet(
       context: context,
-      backgroundColor: colorLightPeach.withAlpha((0.98 * 255).toInt()),
+      backgroundColor:
+          colorScheme.surfaceContainerLow.withAlpha((0.98 * 255).toInt()),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
       ),
@@ -27,44 +28,48 @@ class HomeScreen extends StatelessWidget {
               width: 40,
               height: 5,
               decoration: BoxDecoration(
-                color: colorWarmGray.withAlpha((0.4 * 255).toInt()),
+                color: colorScheme.outlineVariant,
                 borderRadius: BorderRadius.circular(10),
               ),
             ),
-            const Padding(
-              padding: EdgeInsets.all(20.0),
+            Padding(
+              padding: const EdgeInsets.all(20.0),
               child: Text(
                 'Notifikasi Komunitas 💬',
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: colorDarkBrown,
+                  color: colorScheme.onSurface,
                 ),
               ),
             ),
             Expanded(
-              child: StreamBuilder<List>(
+              child: StreamBuilder<List>>(
                 stream: supabase
                     .from('notifications')
                     .stream(primaryKey: ['id'])
                     .eq('target_id', currentUserId),
                 builder: (context, snapshot) {
                   if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Center(
-                      child: CircularProgressIndicator(color: colorDarkBrown),
+                    return Center(
+                      child:
+                          CircularProgressIndicator(color: colorScheme.primary),
                     );
                   }
                   final docs = snapshot.data ?? [];
                   if (docs.isEmpty) {
-                    return const Center(
+                    return Center(
                       child: Text(
                         'Belum ada notifikasi baru.',
-                        style: TextStyle(color: colorWarmGray, fontSize: 13),
+                        style: TextStyle(
+                          color: colorScheme.onSurfaceVariant,
+                          fontSize: 13,
+                        ),
                       ),
                     );
                   }
 
-                  final sortedDocs = List.from(docs);
+                  final sortedDocs = List>.from(docs);
                   sortedDocs.sort((a, b) {
                     final aTime = DateTime.tryParse(
                       a['created_at']?.toString() ?? '',
@@ -82,7 +87,7 @@ class HomeScreen extends StatelessWidget {
                     itemBuilder: (context, index) {
                       final data = sortedDocs[index];
                       final String notifId = data['id']?.toString() ?? '';
-                      final bool isRead = data['is_read'] ?? false;
+                      final bool isRead = data['is_read'] == true;
                       final String associatedPostId =
                           data['post_id']?.toString() ?? '';
 
@@ -90,13 +95,15 @@ class HomeScreen extends StatelessWidget {
                         margin: const EdgeInsets.only(bottom: 12),
                         decoration: BoxDecoration(
                           color: isRead
-                              ? Colors.white.withAlpha((0.4 * 255).toInt())
-                              : Colors.white.withAlpha((0.8 * 255).toInt()),
+                              ? colorScheme.surfaceContainerLowest
+                                  .withAlpha((0.5 * 255).toInt())
+                              : colorScheme.surfaceContainerLowest
+                                  .withAlpha((0.9 * 255).toInt()),
                           borderRadius: BorderRadius.circular(20),
                           border: Border.all(
                             color: isRead
                                 ? Colors.transparent
-                                : colorSoftPeach.withAlpha((0.5 * 255).toInt()),
+                                : colorScheme.primaryContainer,
                             width: 1,
                           ),
                         ),
@@ -107,11 +114,13 @@ class HomeScreen extends StatelessWidget {
                           ),
                           leading: CircleAvatar(
                             backgroundColor: isRead
-                                ? colorWarmGray.withAlpha((0.1 * 255).toInt())
-                                : colorSoftPeach.withAlpha((0.2 * 255).toInt()),
+                                ? colorScheme.surfaceContainerHighest
+                                : colorScheme.primaryContainer,
                             child: Icon(
                               Icons.forum_rounded,
-                              color: isRead ? colorWarmGray : colorDarkBrown,
+                              color: isRead
+                                  ? colorScheme.onSurfaceVariant
+                                  : colorScheme.onPrimaryContainer,
                               size: 20,
                             ),
                           ),
@@ -121,7 +130,7 @@ class HomeScreen extends StatelessWidget {
                               fontWeight:
                                   isRead ? FontWeight.w500 : FontWeight.bold,
                               fontSize: 13,
-                              color: colorDarkBrown,
+                              color: colorScheme.onSurface,
                             ),
                           ),
                           subtitle: Padding(
@@ -130,7 +139,9 @@ class HomeScreen extends StatelessWidget {
                               data['message']?.toString() ?? '',
                               style: TextStyle(
                                 fontSize: 12,
-                                color: isRead ? colorWarmGray : colorDarkBrown,
+                                color: isRead
+                                    ? colorScheme.onSurfaceVariant
+                                    : colorScheme.onSurface,
                               ),
                             ),
                           ),
@@ -139,9 +150,9 @@ class HomeScreen extends StatelessWidget {
                             children: [
                               if (!isRead)
                                 IconButton(
-                                  icon: const Icon(
+                                  icon: Icon(
                                     Icons.mark_email_read_rounded,
-                                    color: colorDarkBrown,
+                                    color: colorScheme.primary,
                                     size: 20,
                                   ),
                                   onPressed: () async {
@@ -153,9 +164,9 @@ class HomeScreen extends StatelessWidget {
                                   tooltip: 'Tandai Dibaca',
                                 ),
                               IconButton(
-                                icon: const Icon(
+                                icon: Icon(
                                   Icons.delete_outline_rounded,
-                                  color: Colors.redAccent,
+                                  color: colorScheme.error,
                                   size: 20,
                                 ),
                                 onPressed: () async {
@@ -216,19 +227,21 @@ class HomeScreen extends StatelessWidget {
     final supabase = Supabase.instance.client;
     final currentUser = supabase.auth.currentUser;
 
-    return StreamBuilder<List>(
+    return StreamBuilder<List>>(
       stream: supabase.from('recipes').stream(primaryKey: ['id']),
       builder: (context, snapshot) {
+        final colorScheme = Theme.of(context).colorScheme;
+
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(
-            child: CircularProgressIndicator(color: colorDarkBrown),
+          return Center(
+            child: CircularProgressIndicator(color: colorScheme.primary),
           );
         }
         if (!snapshot.hasData || snapshot.data!.isEmpty) {
-          return const Center(
+          return Center(
             child: Text(
               'Belum ada resep.',
-              style: TextStyle(color: colorWarmGray),
+              style: TextStyle(color: colorScheme.onSurfaceVariant),
             ),
           );
         }
@@ -238,10 +251,10 @@ class HomeScreen extends StatelessWidget {
         }).toList();
 
         if (publicDocs.isEmpty) {
-          return const Center(
+          return Center(
             child: Text(
               'Belum ada resep publik.',
-              style: TextStyle(color: colorWarmGray),
+              style: TextStyle(color: colorScheme.onSurfaceVariant),
             ),
           );
         }
@@ -290,6 +303,7 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     final supabase = Supabase.instance.client;
     final User? currentUser = supabase.auth.currentUser;
     final String fullName =
@@ -332,22 +346,20 @@ class HomeScreen extends StatelessWidget {
                                     errorBuilder: (c, e, s) => Container(
                                       width: 52,
                                       height: 52,
-                                      color: Colors.white
-                                          .withAlpha((0.5 * 255).toInt()),
-                                      child: const Icon(
+                                      color: colorScheme.primaryContainer,
+                                      child: Icon(
                                         Icons.person,
-                                        color: colorDarkBrown,
+                                        color: colorScheme.onPrimaryContainer,
                                       ),
                                     ),
                                   )
                                 : Container(
                                     width: 52,
                                     height: 52,
-                                    color: Colors.white
-                                        .withAlpha((0.5 * 255).toInt()),
-                                    child: const Icon(
+                                    color: colorScheme.primaryContainer,
+                                    child: Icon(
                                       Icons.person,
-                                      color: colorDarkBrown,
+                                      color: colorScheme.onPrimaryContainer,
                                     ),
                                   ),
                           ),
@@ -358,18 +370,18 @@ class HomeScreen extends StatelessWidget {
                               children: [
                                 Text(
                                   'Hi, $displayName!',
-                                  style: const TextStyle(
-                                    color: colorDarkBrown,
+                                  style: TextStyle(
+                                    color: colorScheme.onSurface,
                                     fontSize: 20,
                                     fontWeight: FontWeight.w900,
                                   ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
-                                const Text(
+                                Text(
                                   'Selamat Menyeduh Hari Ini!',
                                   style: TextStyle(
-                                    color: colorWarmGray,
+                                    color: colorScheme.onSurfaceVariant,
                                     fontSize: 12,
                                     fontWeight: FontWeight.bold,
                                   ),
@@ -379,7 +391,7 @@ class HomeScreen extends StatelessWidget {
                               ],
                             ),
                           ),
-                          StreamBuilder<List>(
+                          StreamBuilder<List>>(
                             stream: supabase
                                 .from('notifications')
                                 .stream(primaryKey: ['id'])
@@ -391,9 +403,9 @@ class HomeScreen extends StatelessWidget {
                               return Stack(
                                 children: [
                                   IconButton(
-                                    icon: const Icon(
+                                    icon: Icon(
                                       Icons.notifications_none_rounded,
-                                      color: colorDarkBrown,
+                                      color: colorScheme.onSurface,
                                       size: 26,
                                     ),
                                     onPressed: () => _showNotificationCenter(
@@ -408,8 +420,8 @@ class HomeScreen extends StatelessWidget {
                                       top: 8,
                                       child: Container(
                                         padding: const EdgeInsets.all(2),
-                                        decoration: const BoxDecoration(
-                                          color: Colors.redAccent,
+                                        decoration: BoxDecoration(
+                                          color: colorScheme.error,
                                           shape: BoxShape.circle,
                                         ),
                                         constraints: const BoxConstraints(
@@ -418,8 +430,8 @@ class HomeScreen extends StatelessWidget {
                                         ),
                                         child: Text(
                                           '$unreadCount',
-                                          style: const TextStyle(
-                                            color: Colors.white,
+                                          style: TextStyle(
+                                            color: colorScheme.onError,
                                             fontSize: 8,
                                             fontWeight: FontWeight.bold,
                                           ),
@@ -432,9 +444,9 @@ class HomeScreen extends StatelessWidget {
                             },
                           ),
                           IconButton(
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.help_outline_rounded,
-                              color: colorDarkBrown,
+                              color: colorScheme.onSurface,
                               size: 26,
                             ),
                             onPressed: () => showTutorialNotifier.value = true,
@@ -445,12 +457,12 @@ class HomeScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 36),
-                  const Text(
+                  Text(
                     'Katalog Resep',
                     style: TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.w800,
-                      color: colorDarkBrown,
+                      color: colorScheme.onSurface,
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -462,25 +474,25 @@ class HomeScreen extends StatelessWidget {
                         Container(
                           padding: const EdgeInsets.all(4),
                           decoration: BoxDecoration(
-                            color: Colors.white.withAlpha((0.3 * 255).toInt()),
+                            color: colorScheme.surfaceContainerHigh
+                                .withAlpha((0.6 * 255).toInt()),
                             borderRadius: BorderRadius.circular(20),
                             border: Border.all(
-                              color:
-                                  Colors.white.withAlpha((0.5 * 255).toInt()),
+                              color: colorScheme.outlineVariant
+                                  .withAlpha((0.5 * 255).toInt()),
                             ),
                           ),
                           child: TabBar(
-                            labelColor: colorDarkBrown,
-                            unselectedLabelColor: colorWarmGray,
+                            labelColor: colorScheme.primary,
+                            unselectedLabelColor: colorScheme.onSurfaceVariant,
                             indicatorSize: TabBarIndicatorSize.tab,
                             dividerColor: Colors.transparent,
                             indicator: BoxDecoration(
-                              color:
-                                  Colors.white.withAlpha((0.8 * 255).toInt()),
+                              color: colorScheme.surfaceContainerLowest,
                               borderRadius: BorderRadius.circular(16),
                               boxShadow: [
                                 BoxShadow(
-                                  color: colorDarkBrown
+                                  color: colorScheme.shadow
                                       .withAlpha((0.05 * 255).toInt()),
                                   blurRadius: 4,
                                   offset: const Offset(0, 2),
@@ -524,15 +536,17 @@ class HomeScreen extends StatelessWidget {
             bottom: 140,
             right: 24,
             child: FloatingActionButton(
-              backgroundColor: colorDarkBrown,
+              backgroundColor: colorScheme.primary,
+              foregroundColor: colorScheme.onPrimary,
               elevation: 4,
+              tooltip: 'Tambah Resep Baru',
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute(
                   builder: (context) => const CreateRecipeScreen(),
                 ),
               ),
-              child: const Icon(Icons.add, color: colorLightPeach),
+              child: const Icon(Icons.add),
             ),
           )
         ],
@@ -546,6 +560,7 @@ class HomeScreen extends StatelessWidget {
     Map<String, dynamic> data,
     String currentUserId,
   ) {
+    final colorScheme = Theme.of(context).colorScheme;
     String title = data['title']?.toString() ?? 'Tanpa Judul';
     String author = data['author']?.toString() ?? 'Anonim';
     String desc = data['description']?.toString() ?? 'Tidak ada deskripsi';
@@ -582,10 +597,10 @@ class HomeScreen extends StatelessWidget {
                   fit: BoxFit.cover,
                   errorBuilder: (c, e, s) => Container(
                     height: 120,
-                    color: Colors.white.withAlpha((0.5 * 255).toInt()),
-                    child: const Icon(
+                    color: colorScheme.surfaceContainerHighest,
+                    child: Icon(
                       Icons.image_not_supported,
-                      color: colorWarmGray,
+                      color: colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ),
@@ -597,20 +612,20 @@ class HomeScreen extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 14,
-                        color: colorDarkBrown,
+                        color: colorScheme.onSurface,
                       ),
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 2),
                     Text(
                       author,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
-                        color: colorWarmGray,
+                        color: colorScheme.onSurfaceVariant,
                         fontWeight: FontWeight.w500,
                       ),
                       maxLines: 1,
@@ -619,9 +634,9 @@ class HomeScreen extends StatelessWidget {
                     const SizedBox(height: 6),
                     Text(
                       desc,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
-                        color: colorDarkBrown,
+                        color: colorScheme.onSurface,
                         height: 1.2,
                       ),
                       maxLines: 2,
@@ -656,8 +671,8 @@ class HomeScreen extends StatelessWidget {
                             ),
                             decoration: BoxDecoration(
                               color: isLiked
-                                  ? Colors.red.withAlpha((0.1 * 255).toInt())
-                                  : Colors.white.withAlpha((0.5 * 255).toInt()),
+                                  ? colorScheme.errorContainer
+                                  : colorScheme.surfaceContainerHighest,
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: Row(
@@ -668,8 +683,8 @@ class HomeScreen extends StatelessWidget {
                                       : Icons.favorite_border_rounded,
                                   size: 14,
                                   color: isLiked
-                                      ? Colors.redAccent
-                                      : colorWarmGray,
+                                      ? colorScheme.error
+                                      : colorScheme.onSurfaceVariant,
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
@@ -678,8 +693,8 @@ class HomeScreen extends StatelessWidget {
                                     fontSize: 11,
                                     fontWeight: FontWeight.bold,
                                     color: isLiked
-                                        ? Colors.redAccent
-                                        : colorWarmGray,
+                                        ? colorScheme.onErrorContainer
+                                        : colorScheme.onSurfaceVariant,
                                   ),
                                 )
                               ],
@@ -692,23 +707,23 @@ class HomeScreen extends StatelessWidget {
                             horizontal: 8,
                           ),
                           decoration: BoxDecoration(
-                            color: colorDarkBrown,
+                            color: colorScheme.primary,
                             borderRadius: BorderRadius.circular(10),
                           ),
-                          child: const Row(
+                          child: Row(
                             children: [
                               Icon(
                                 Icons.play_arrow_rounded,
                                 size: 14,
-                                color: Colors.white,
+                                color: colorScheme.onPrimary,
                               ),
-                              SizedBox(width: 2),
+                              const SizedBox(width: 2),
                               Text(
                                 'Brew',
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.bold,
-                                  color: Colors.white,
+                                  color: colorScheme.onPrimary,
                                 ),
                               )
                             ],
