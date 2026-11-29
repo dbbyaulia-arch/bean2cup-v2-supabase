@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/config/env_config.dart';
-import 'core/theme/app_theme.dart';
+import 'core/theme/theme.dart';
 import 'features/auth/auth_gate.dart';
 
 void main() async {
@@ -22,25 +22,22 @@ class Bean2CupApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = ThemeData(
+      useMaterial3: true,
+    ).textTheme;
+
+    final materialTheme = MaterialTheme(textTheme);
+    final lightTheme = materialTheme.light();
+
     return MaterialApp(
       title: 'Bean2Cup',
-      theme: ThemeData(
-        primaryColor: colorDarkBrown,
+      themeMode: ThemeMode.light,
+      theme: lightTheme.copyWith(
         scaffoldBackgroundColor: Colors.transparent,
-        fontFamily: 'Sans',
-        appBarTheme: const AppBarTheme(
+        appBarTheme: AppBarTheme(
           backgroundColor: Colors.transparent,
           elevation: 0,
-          iconTheme: IconThemeData(color: colorDarkBrown),
-          titleTextStyle: TextStyle(
-            color: colorDarkBrown,
-            fontWeight: FontWeight.w600,
-            fontSize: 18,
-          ),
-        ),
-        textTheme: const TextTheme(
-          bodyLarge: TextStyle(color: colorDarkBrown),
-          bodyMedium: TextStyle(color: colorDarkBrown),
+          foregroundColor: lightTheme.colorScheme.onSurface,
         ),
       ),
       debugShowCheckedModeBanner: false,
