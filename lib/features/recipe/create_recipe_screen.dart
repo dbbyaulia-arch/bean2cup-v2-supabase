@@ -1,8 +1,10 @@
 import 'dart:io';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:image_picker/image_picker.dart';
+
 import '../../core/theme/app_theme.dart';
 import '../../core/services/cloudinary_service.dart';
 
@@ -34,31 +36,41 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.initialData != null) {
-      _titleController.text = widget.initialData!['title'] ?? '';
-      _descController.text = widget.initialData!['description'] ?? '';
-      _isPublic = widget.initialData!['is_public'] ?? true;
+    final data = widget.initialData;
+    if (data != null) {
+      _titleController.text = data['title']?.toString() ?? '';
+      _descController.text = data['description']?.toString() ?? '';
+      _isPublic = data['is_public'] as bool? ?? true;
 
-      if (widget.initialData!['steps'] != null) {
-        final rawSteps = widget.initialData!['steps'] as List<dynamic>;
-        _steps =
-            rawSteps.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      final rawSteps = data['steps'];
+      if (rawSteps is List) {
+        _steps = rawSteps
+            .whereType<Map>()
+            .map((step) => Map<String, dynamic>.from(step))
+            .toList();
       }
-      if (widget.initialData!['ingredients'] != null) {
-        _ingredients = List<String>.from(widget.initialData!['ingredients']);
+      final rawIngredients = data['ingredients'];
+      if (rawIngredients is List) {
+        _ingredients = rawIngredients.map((e) => e.toString()).toList();
       }
-      if (widget.initialData!['tools'] != null) {
-        _tools = List<String>.from(widget.initialData!['tools']);
+      final rawTools = data['tools'];
+      if (rawTools is List) {
+        _tools = rawTools.map((e) => e.toString()).toList();
       }
     }
     if (_ingredients.isEmpty) _ingredients.add('');
     if (_tools.isEmpty) _tools.add('');
   }
 
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _descController.dispose();
+    super.dispose();
+  }
+
   void _addStep(String type) {
-    setState(() {
-      _steps.add({'type': type, 'title': '', 'content': ''});
-    });
+    setState(() => _steps.add({'type': type, 'title': '', 'content': ''}));
   }
 
   void _removeStep(int index) {
@@ -67,83 +79,73 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
 
   Future<void> _pickThumbnail() async {
     final image = await ImagePicker().pickImage(source: ImageSource.gallery);
-    if (image != null && mounted) {
-      setState(() => _selectedThumbnail = image);
-    }
+    if (image != null && mounted) setState(() => _selectedThumbnail = image);
   }
 
   Future<void> _pickMediaLangkah(int index, {bool isVideo = false}) async {
-    XFile? file = isVideo
+    final file = isVideo
         ? await ImagePicker().pickVideo(source: ImageSource.gallery)
         : await ImagePicker().pickImage(source: ImageSource.gallery);
 
-    if (file != null && mounted) {
-      setState(() => _isSaving = true);
-      try {
-        final url = await uploadMediaToCloudinary(file);
-        if (url != null && mounted) {
-          setState(() {
-            _steps[index]['content'] = url;
-          });
-        } else if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Gagal upload media: ${lastCloudinaryError ?? 'Unknown error'}',
-              ),
+    if (file == null || !mounted) return;
+    setState(() => _isSaving = true);
+    try {
+      final url = await uploadMediaToCloudinary(file);
+      if (!mounted) return;
+      if (url != null) {
+        setState(() => _steps[index]['content'] = url);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Gagal upload media: ${lastCloudinaryError ?? 'Unknown error'}',
             ),
-          );
-        }
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Gagal upload: $e')),
-          );
-        }
-      } finally {
-        if (mounted) setState(() => _isSaving = false);
+          ),
+        );
       }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Gagal upload: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
     }
   }
 
   void _showYouTubeInputDialog(int index) {
-    final ctrl = TextEditingController(text: _steps[index]['content']);
-
-    showDialog(
+    final ctrl = TextEditingController(
+      text: _steps[index]['content']?.toString() ?? '',
+    );
+    showDialog<void>(
       context: context,
-      builder: (c) => AlertDialog(
-        backgroundColor: colorLightPeach,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text(
-          'Masukkan Link YouTube',
-          style: TextStyle(fontWeight: FontWeight.bold, color: colorDarkBrown),
-        ),
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Masukkan Link YouTube'),
         content: TextField(
           controller: ctrl,
+          keyboardType: TextInputType.url,
           decoration: const InputDecoration(
             hintText: 'https://www.youtube.com/watch?v=...',
+            prefixIcon: Icon(Icons.link_rounded),
           ),
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(c),
-            child: const Text('Batal', style: TextStyle(color: colorWarmGray)),
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Batal'),
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: colorDarkBrown),
+          FilledButton(
             onPressed: () {
-              if (ctrl.text.trim().isNotEmpty) {
-                setState(() {
-                  _steps[index]['content'] = ctrl.text.trim();
-                });
-                Navigator.pop(c);
+              if (ctrl.text.trim().isNotEmpty && mounted) {
+                setState(() => _steps[index]['content'] = ctrl.text.trim());
               }
+              Navigator.pop(dialogContext);
             },
-            child: const Text('Simpan', style: TextStyle(color: Colors.white)),
-          )
+            child: const Text('Simpan'),
+          ),
         ],
       ),
-    );
+    ).then((_) => ctrl.dispose());
   }
 
   Future<void> _saveRecipe() async {
@@ -157,17 +159,15 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
     }
 
     setState(() => _isSaving = true);
-
-    final List<String> filteredIngredients =
-        _ingredients.where((element) => element.trim().isNotEmpty).toList();
-    final List<String> filteredTools =
-        _tools.where((element) => element.trim().isNotEmpty).toList();
+    final filteredIngredients =
+        _ingredients.where((e) => e.trim().isNotEmpty).toList();
+    final filteredTools = _tools.where((e) => e.trim().isNotEmpty).toList();
 
     try {
       final supabase = Supabase.instance.client;
       final user = supabase.auth.currentUser;
       final existingThumb = widget.initialData?['thumbnail']?.toString() ?? '';
-      String thumbnailUrl = existingThumb.isNotEmpty
+      var thumbnailUrl = existingThumb.isNotEmpty
           ? existingThumb
           : 'https://images.unsplash.com/photo-1497935586351-b67a49e012bf?w=500';
 
@@ -188,7 +188,7 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
         thumbnailUrl = url;
       }
 
-      final Map<String, dynamic> recipeData = {
+      final recipeData = <String, dynamic>{
         'title': _titleController.text.trim(),
         'description': _descController.text.trim(),
         'thumbnail': thumbnailUrl,
@@ -200,14 +200,12 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
       };
 
       if (widget.recipeId == null) {
-        final authorName =
-            user?.userMetadata?['full_name']?.toString() ??
-                user?.email?.split('@').first ??
-                'Barista';
+        final authorName = user?.userMetadata?['full_name']?.toString() ??
+            user?.email?.split('@').first ??
+            'Barista';
         recipeData['creator_id'] = user?.id;
         recipeData['author'] = authorName;
         recipeData['liked_by'] = <String>[];
-
         await supabase.from('recipes').insert(recipeData);
       } else {
         await supabase
@@ -219,16 +217,11 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Gagal: $e')));
       }
     } finally {
-      if (mounted) {
-        setState(() {
-          _isSaving = false;
-        });
-      }
+      if (mounted) setState(() => _isSaving = false);
     }
   }
 
@@ -249,447 +242,523 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
     }
   }
 
-  Widget _buildAddStepButton(String label, String type, IconData icon) {
-    return ActionChip(
-      backgroundColor: Colors.white.withAlpha((0.5 * 255).toInt()),
-      side: BorderSide(color: Colors.white.withAlpha((0.8 * 255).toInt())),
-      avatar: Icon(icon, size: 16, color: colorDarkBrown),
-      label: Text(
-        label,
-        style: const TextStyle(
-          color: colorDarkBrown,
-          fontSize: 12,
-          fontWeight: FontWeight.bold,
+  Widget _sectionHeading(
+    BuildContext context,
+    String title,
+    String subtitle,
+    IconData icon,
+  ) {
+    final colors = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        children: [
+          Icon(icon, color: colors.primary),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: text.titleLarge),
+                Text(
+                  subtitle,
+                  style: text.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _glassSection({required Widget child}) {
+    return buildGlassCard(
+      padding: const EdgeInsets.all(16),
+      radius: 24,
+      child: child,
+    );
+  }
+
+  Widget _textField({
+    required String hint,
+    String? initialValue,
+    TextEditingController? controller,
+    ValueChanged<String>? onChanged,
+    int maxLines = 1,
+    TextInputType? keyboardType,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    return TextFormField(
+      controller: controller,
+      initialValue: controller == null ? initialValue : null,
+      onChanged: onChanged,
+      maxLines: maxLines,
+      keyboardType: keyboardType,
+      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+            color: colors.onSurface,
+          ),
+      decoration: InputDecoration(
+        hintText: hint,
+        filled: true,
+        fillColor: colors.surface.withValues(alpha: 0.72),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(color: colors.outlineVariant),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(color: colors.outlineVariant),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(color: colors.primary, width: 1.6),
         ),
       ),
-      onPressed: () => _addStep(type),
+    );
+  }
+
+  Widget _buildAddStepButton(String label, String type, IconData icon) {
+    return ActionChip(
+      avatar: Icon(icon, size: 18, color: Theme.of(context).colorScheme.primary),
+      label: Text(label),
+      onPressed: _isSaving ? null : () => _addStep(type),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final text = theme.textTheme;
+    final isEditing = widget.recipeId != null;
+    final existingThumbnail =
+        widget.initialData?['thumbnail']?.toString() ?? '';
+
     return AppBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
-          title: Text(
-            widget.recipeId == null ? 'Buat Resep Baru' : 'Edit Resep',
-          ),
+          title: Text(isEditing ? 'Edit Resep' : 'Buat Resep Baru'),
+          backgroundColor: Colors.transparent,
+          foregroundColor: colors.onSurface,
+          elevation: 0,
+          scrolledUnderElevation: 0,
         ),
         body: Stack(
           children: [
             SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  buildGlassCard(
-                    padding: const EdgeInsets.all(16),
-                    radius: 20,
+                  _glassSection(
                     child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        GestureDetector(
-                          onTap: _pickThumbnail,
-                          child: Container(
-                            height: 140,
-                            width: double.infinity,
-                            decoration: BoxDecoration(
-                              color: Colors.white
-                                  .withAlpha((0.4 * 255).toInt()),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                color: Colors.white
-                                    .withAlpha((0.8 * 255).toInt()),
-                              ),
-                            ),
-                            child: _selectedThumbnail != null
-                                ? ClipRRect(
-                                    borderRadius: BorderRadius.circular(18),
-                                    child: kIsWeb
-                                        ? Image.network(
-                                            _selectedThumbnail!.path,
-                                            fit: BoxFit.cover,
-                                          )
-                                        : Image.file(
-                                            File(_selectedThumbnail!.path),
-                                            fit: BoxFit.cover,
-                                          ),
-                                  )
-                                : (widget.initialData != null &&
-                                        widget.initialData!['thumbnail'] !=
-                                            null)
-                                    ? ClipRRect(
-                                        borderRadius: BorderRadius.circular(18),
-                                        child: Image.network(
-                                          widget.initialData!['thumbnail'],
-                                          fit: BoxFit.cover,
-                                        ),
-                                      )
-                                    : const Column(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          Icon(
-                                            Icons.add_a_photo_rounded,
-                                            color: colorWarmGray,
-                                          ),
-                                          SizedBox(height: 6),
-                                          Text(
-                                            'Foto Utama',
-                                            style: TextStyle(
-                                              color: colorWarmGray,
-                                              fontWeight: FontWeight.bold,
-                                              fontSize: 13,
-                                            ),
-                                          )
-                                        ],
-                                      ),
+                        Text('Informasi Resep', style: text.titleLarge),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Tambahkan foto dan informasi dasar resep seduhanmu.',
+                          style: text.bodyMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
                           ),
                         ),
                         const SizedBox(height: 16),
-                        buildGlassTextField(
-                          controller: _titleController,
-                          hint: 'Nama Resep',
+                        InkWell(
+                          onTap: _isSaving ? null : _pickThumbnail,
+                          borderRadius: BorderRadius.circular(20),
+                          child: Container(
+                            height: 180,
+                            width: double.infinity,
+                            decoration: BoxDecoration(
+                              color: colors.surfaceContainerHighest
+                                  .withValues(alpha: 0.65),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: colors.outlineVariant),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: _selectedThumbnail != null
+                                ? (kIsWeb
+                                    ? Image.network(
+                                        _selectedThumbnail!.path,
+                                        fit: BoxFit.cover,
+                                      )
+                                    : Image.file(
+                                        File(_selectedThumbnail!.path),
+                                        fit: BoxFit.cover,
+                                      ))
+                                : existingThumbnail.isNotEmpty
+                                    ? Image.network(
+                                        existingThumbnail,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, __, ___) =>
+                                            _thumbnailPlaceholder(colors, text),
+                                      )
+                                    : _thumbnailPlaceholder(colors, text),
+                          ),
                         ),
-                        const SizedBox(height: 12),
-                        buildGlassTextField(
-                          controller: _descController,
-                          hint: 'Deskripsi Singkat',
-                          maxLines: 2,
-                        ),
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text(
-                            'Publikasikan Resep',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
+                        const SizedBox(height: 8),
+                        Center(
+                          child: Text(
+                            'Ketuk untuk memilih foto utama',
+                            style: text.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
                             ),
                           ),
-                          activeThumbColor: colorDarkBrown,
+                        ),
+                        const SizedBox(height: 16),
+                        _textField(
+                          hint: 'Nama Resep',
+                          controller: _titleController,
+                        ),
+                        const SizedBox(height: 12),
+                        _textField(
+                          hint: 'Deskripsi singkat resep',
+                          controller: _descController,
+                          maxLines: 3,
+                        ),
+                        const SizedBox(height: 8),
+                        SwitchListTile.adaptive(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text('Publikasikan Resep', style: text.titleMedium),
+                          subtitle: Text(
+                            _isPublic
+                                ? 'Resep dapat dilihat pengguna lain.'
+                                : 'Resep hanya tersimpan untukmu.',
+                            style: text.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
                           value: _isPublic,
-                          onChanged: (v) => setState(() => _isPublic = v),
-                        )
+                          onChanged: _isSaving
+                              ? null
+                              : (value) => setState(() => _isPublic = value),
+                        ),
                       ],
                     ),
                   ),
                   const SizedBox(height: 24),
-                  const Text(
-                    'Bahan-bahan (Ingredients)',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900,
-                      color: colorDarkBrown,
-                    ),
+                  _sectionHeading(
+                    context,
+                    'Bahan-bahan',
+                    'Ingredients yang digunakan',
+                    Icons.grain_rounded,
                   ),
-                  const SizedBox(height: 12),
-                  buildGlassCard(
-                    padding: const EdgeInsets.all(16),
-                    radius: 20,
+                  _glassSection(
                     child: Column(
                       children: [
                         ..._ingredients.asMap().entries.map((entry) {
-                          int idx = entry.key;
+                          final index = entry.key;
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 10),
                             child: Row(
                               children: [
                                 Expanded(
-                                  child: buildGlassTextField(
+                                  child: _textField(
                                     hint: 'Contoh: 15g Biji Kopi Gayo',
                                     initialValue: entry.value,
-                                    onChanged: (val) => _ingredients[idx] = val,
+                                    onChanged: (value) =>
+                                        _ingredients[index] = value,
                                   ),
                                 ),
                                 if (_ingredients.length > 1)
                                   IconButton(
-                                    icon: const Icon(
+                                    tooltip: 'Hapus bahan',
+                                    onPressed: _isSaving
+                                        ? null
+                                        : () => setState(
+                                              () => _ingredients.removeAt(index),
+                                            ),
+                                    icon: Icon(
                                       Icons.remove_circle_outline,
-                                      color: Colors.redAccent,
+                                      color: colors.error,
                                     ),
-                                    onPressed: () => setState(
-                                      () => _ingredients.removeAt(idx),
-                                    ),
-                                  )
+                                  ),
                               ],
                             ),
                           );
                         }),
-                        TextButton.icon(
-                          onPressed: () =>
-                              setState(() => _ingredients.add('')),
-                          icon: const Icon(
-                            Icons.add_rounded,
-                            color: colorDarkBrown,
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: _isSaving
+                                ? null
+                                : () => setState(() => _ingredients.add('')),
+                            icon: const Icon(Icons.add_rounded),
+                            label: const Text('Tambah Bahan'),
                           ),
-                          label: const Text(
-                            'Tambah Bahan',
-                            style: TextStyle(
-                              color: colorDarkBrown,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        )
+                        ),
                       ],
                     ),
                   ),
                   const SizedBox(height: 24),
-                  const Text(
-                    'Alat-alat (Tools)',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900,
-                      color: colorDarkBrown,
-                    ),
+                  _sectionHeading(
+                    context,
+                    'Alat-alat',
+                    'Tools untuk proses penyeduhan',
+                    Icons.coffee_maker_rounded,
                   ),
-                  const SizedBox(height: 12),
-                  buildGlassCard(
-                    padding: const EdgeInsets.all(16),
-                    radius: 20,
+                  _glassSection(
                     child: Column(
                       children: [
                         ..._tools.asMap().entries.map((entry) {
-                          int idx = entry.key;
+                          final index = entry.key;
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 10),
                             child: Row(
                               children: [
                                 Expanded(
-                                  child: buildGlassTextField(
+                                  child: _textField(
                                     hint: 'Contoh: V60 Dripper, Timbangan',
                                     initialValue: entry.value,
-                                    onChanged: (val) => _tools[idx] = val,
+                                    onChanged: (value) => _tools[index] = value,
                                   ),
                                 ),
                                 if (_tools.length > 1)
                                   IconButton(
-                                    icon: const Icon(
+                                    tooltip: 'Hapus alat',
+                                    onPressed: _isSaving
+                                        ? null
+                                        : () => setState(
+                                              () => _tools.removeAt(index),
+                                            ),
+                                    icon: Icon(
                                       Icons.remove_circle_outline,
-                                      color: Colors.redAccent,
+                                      color: colors.error,
                                     ),
-                                    onPressed: () =>
-                                        setState(() => _tools.removeAt(idx)),
-                                  )
+                                  ),
                               ],
                             ),
                           );
                         }),
-                        TextButton.icon(
-                          onPressed: () => setState(() => _tools.add('')),
-                          icon: const Icon(
-                            Icons.add_rounded,
-                            color: colorDarkBrown,
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: _isSaving
+                                ? null
+                                : () => setState(() => _tools.add('')),
+                            icon: const Icon(Icons.add_rounded),
+                            label: const Text('Tambah Alat'),
                           ),
-                          label: const Text(
-                            'Tambah Alat',
-                            style: TextStyle(
-                              color: colorDarkBrown,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        )
+                        ),
                       ],
                     ),
                   ),
                   const SizedBox(height: 24),
-                  const Text(
-                    'Tahapan Menyeduh (Steps)',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900,
-                      color: colorDarkBrown,
-                    ),
+                  _sectionHeading(
+                    context,
+                    'Tahapan Menyeduh',
+                    'Susun instruksi secara berurutan',
+                    Icons.format_list_numbered_rounded,
                   ),
-                  const SizedBox(height: 12),
+                  if (_steps.isEmpty)
+                    _glassSection(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Center(
+                          child: Text(
+                            'Belum ada tahapan. Tambahkan jenis tahapan di bawah.',
+                            textAlign: TextAlign.center,
+                            style: text.bodyMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   ..._steps.asMap().entries.map((entry) {
-                    int idx = entry.key;
-                    var step = entry.value;
-                    return buildGlassCard(
-                      margin: const EdgeInsets.only(bottom: 16),
-                      padding: const EdgeInsets.all(16),
-                      radius: 20,
+                    final index = entry.key;
+                    final step = entry.value as Map<String, dynamic>;
+                    final type = step['type']?.toString() ?? 'text';
+                    final content = step['content']?.toString() ?? '';
+                    return _glassSection(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text(
-                                'Tahap ${idx + 1} - ${_getStepTypeName(step['type'])}',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: colorDarkBrown,
+                              CircleAvatar(
+                                radius: 17,
+                                backgroundColor: colors.primaryContainer,
+                                foregroundColor: colors.onPrimaryContainer,
+                                child: Text('${index + 1}', style: text.labelLarge),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  'Tahap ${index + 1} · ${_getStepTypeName(type)}',
+                                  style: text.titleMedium,
                                 ),
                               ),
                               IconButton(
-                                icon: const Icon(
-                                  Icons.delete_outline_rounded,
-                                  color: Colors.redAccent,
-                                  size: 20,
-                                ),
-                                onPressed: () => _removeStep(idx),
-                              )
+                                tooltip: 'Hapus tahapan',
+                                onPressed: _isSaving
+                                    ? null
+                                    : () => _removeStep(index),
+                                icon: Icon(Icons.delete_outline_rounded,
+                                    color: colors.error),
+                              ),
                             ],
                           ),
-                          const SizedBox(height: 8),
-                          buildGlassTextField(
-                            hint: 'Judul Tahapan (Cth: Blooming)',
-                            initialValue: step['title'],
-                            onChanged: (val) => _steps[idx]['title'] = val,
+                          const SizedBox(height: 12),
+                          _textField(
+                            hint: 'Judul tahapan (contoh: Blooming)',
+                            initialValue: step['title']?.toString() ?? '',
+                            onChanged: (value) => _steps[index]['title'] = value,
                           ),
                           const SizedBox(height: 12),
-                          if (step['type'] == 'text')
-                            buildGlassTextField(
+                          if (type == 'text')
+                            _textField(
                               hint: 'Deskripsi detail langkah ini...',
-                              maxLines: 3,
-                              initialValue: step['content'],
-                              onChanged: (val) => _steps[idx]['content'] = val,
+                              initialValue: content,
+                              maxLines: 4,
+                              onChanged: (value) =>
+                                  _steps[index]['content'] = value,
                             )
-                          else if (step['type'] == 'timer')
-                            buildGlassTextField(
-                              hint: 'Durasi dalam detik (Cth: 30)',
-                              type: TextInputType.number,
-                              initialValue: step['content'],
-                              onChanged: (val) => _steps[idx]['content'] = val,
+                          else if (type == 'timer')
+                            _textField(
+                              hint: 'Durasi dalam detik (contoh: 30)',
+                              initialValue: content,
+                              keyboardType: TextInputType.number,
+                              onChanged: (value) =>
+                                  _steps[index]['content'] = value,
                             )
                           else ...[
-                            if (step['content'].toString().isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 12.0),
+                            if (content.isNotEmpty)
+                              Container(
+                                width: double.infinity,
+                                margin: const EdgeInsets.only(bottom: 12),
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: colors.surfaceContainerHighest
+                                      .withValues(alpha: 0.6),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
                                 child: Text(
-                                  'Tautan: ${step['content']}',
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    color: colorWarmGray,
-                                  ),
-                                  maxLines: 1,
+                                  'Media: $content',
+                                  maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
+                                  style: text.bodySmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
                                 ),
                               ),
-                            Row(
-                              children: [
-                                if (step['type'] == 'image' ||
-                                    step['type'] == 'local_video')
-                                  Expanded(
-                                    child: ElevatedButton.icon(
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: colorSoftPeach,
-                                        elevation: 0,
-                                      ),
-                                      onPressed: () => _pickMediaLangkah(
-                                        idx,
-                                        isVideo: step['type'] == 'local_video',
-                                      ),
-                                      icon: const Icon(
-                                        Icons.upload_file_rounded,
-                                        size: 16,
-                                        color: colorDarkBrown,
-                                      ),
-                                      label: const Text(
-                                        'Upload Media',
-                                        style: TextStyle(
-                                          color: colorDarkBrown,
-                                          fontSize: 12,
+                            if (type == 'image' || type == 'local_video')
+                              OutlinedButton.icon(
+                                onPressed: _isSaving
+                                    ? null
+                                    : () => _pickMediaLangkah(
+                                          index,
+                                          isVideo: type == 'local_video',
                                         ),
-                                      ),
-                                    ),
-                                  ),
-                                if (step['type'] == 'video')
-                                  Expanded(
-                                    child: ElevatedButton.icon(
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: colorSoftPeach,
-                                        elevation: 0,
-                                      ),
-                                      onPressed: () =>
-                                          _showYouTubeInputDialog(idx),
-                                      icon: const Icon(
-                                        Icons.link_rounded,
-                                        size: 16,
-                                        color: colorDarkBrown,
-                                      ),
-                                      label: const Text(
-                                        'Link YouTube',
-                                        style: TextStyle(
-                                          color: colorDarkBrown,
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            )
-                          ]
+                                icon: const Icon(Icons.upload_file_rounded),
+                                label: Text(content.isEmpty
+                                    ? 'Upload Media'
+                                    : 'Ganti Media'),
+                              ),
+                            if (type == 'video')
+                              OutlinedButton.icon(
+                                onPressed: _isSaving
+                                    ? null
+                                    : () => _showYouTubeInputDialog(index),
+                                icon: const Icon(Icons.link_rounded),
+                                label: Text(content.isEmpty
+                                    ? 'Tambahkan Link YouTube'
+                                    : 'Ubah Link YouTube'),
+                              ),
+                          ],
                         ],
                       ),
-                    );
+                    )._withBottomSpacing();
                   }),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      _buildAddStepButton(
-                        'Teks',
-                        'text',
-                        Icons.text_fields_rounded,
-                      ),
-                      _buildAddStepButton(
-                        'Timer',
-                        'timer',
-                        Icons.timer_rounded,
-                      ),
-                      _buildAddStepButton(
-                        'Foto',
-                        'image',
-                        Icons.image_rounded,
-                      ),
-                      _buildAddStepButton(
-                        'Video Lokal',
-                        'local_video',
-                        Icons.video_file_rounded,
-                      ),
-                      _buildAddStepButton(
-                        'YouTube',
-                        'video',
-                        Icons.smart_display_rounded,
-                      ),
-                    ],
+                  _glassSection(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Tambah Tahapan', style: text.titleMedium),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Pilih jenis instruksi yang ingin ditambahkan.',
+                          style: text.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            _buildAddStepButton('Teks', 'text', Icons.text_fields_rounded),
+                            _buildAddStepButton('Timer', 'timer', Icons.timer_rounded),
+                            _buildAddStepButton('Foto', 'image', Icons.image_rounded),
+                            _buildAddStepButton('Video Lokal', 'local_video', Icons.video_file_rounded),
+                            _buildAddStepButton('YouTube', 'video', Icons.smart_display_rounded),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 100),
                 ],
               ),
             ),
             Positioned(
-              bottom: 24,
-              left: 24,
-              right: 24,
-              child: SizedBox(
-                height: 54,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: colorDarkBrown,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    elevation: 0,
+              left: 16,
+              right: 16,
+              bottom: 12,
+              child: SafeArea(
+                top: false,
+                child: SizedBox(
+                  height: 54,
+                  child: FilledButton.icon(
+                    onPressed: _isSaving ? null : _saveRecipe,
+                    icon: _isSaving
+                        ? SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: colors.onPrimary,
+                            ),
+                          )
+                        : const Icon(Icons.save_rounded),
+                    label: Text(_isSaving
+                        ? 'Menyimpan...'
+                        : (isEditing ? 'Simpan Perubahan' : 'Simpan Resep')),
                   ),
-                  onPressed: _isSaving ? null : _saveRecipe,
-                  child: _isSaving
-                      ? const CircularProgressIndicator(color: colorLightPeach)
-                      : const Text(
-                          'Simpan Resep',
-                          style: TextStyle(
-                            color: colorLightPeach,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                          ),
-                        ),
                 ),
               ),
-            )
+            ),
           ],
         ),
       ),
     );
   }
+
+  Widget _thumbnailPlaceholder(ColorScheme colors, TextTheme text) {
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Icon(Icons.add_a_photo_rounded, size: 34, color: colors.primary),
+        const SizedBox(height: 8),
+        Text('Foto Utama', style: text.titleMedium),
+        Text(
+          'Pilih gambar resep dari galeri',
+          style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+        ),
+      ],
+    );
+  }
+}
+
+extension on Widget {
+  Widget _withBottomSpacing() => Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: this,
+      );
 }
