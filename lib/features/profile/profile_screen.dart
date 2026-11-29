@@ -10,6 +10,12 @@ import '../community/post_detail_screen.dart';
 import '../recipe/brew_setup_screen.dart';
 import '../recipe/create_recipe_screen.dart';
 
+// UI/UX Profile mengikuti Material Design 3 (theme.dart):
+// - Warna  : Theme.of(context).colorScheme (primary, onSurface, onSurfaceVariant, error, ...)
+// - Teks   : Theme.of(context).textTheme (titleLarge, titleSmall, bodyMedium, bodySmall, labelSmall)
+// - Tombol : FilledButton / OutlinedButton / TextButton sesuai fungsinya
+// - Komponen glass (buildGlassCard) tetap memakai app_theme.dart
+
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
@@ -21,8 +27,10 @@ class ProfileScreen extends StatelessWidget {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (context) => const Center(
-        child: CircularProgressIndicator(color: colorDarkBrown),
+      builder: (dialogContext) => Center(
+        child: CircularProgressIndicator(
+          color: Theme.of(dialogContext).colorScheme.primary,
+        ),
       ),
     );
 
@@ -56,53 +64,54 @@ class ProfileScreen extends StatelessWidget {
   }
 
   void _showDeleteConfirmation(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+
     showDialog(
       context: context,
       builder: (c) => AlertDialog(
-        backgroundColor: colorLightPeach,
+        backgroundColor: colors.surfaceContainerHigh,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.warning_amber_rounded, color: Colors.redAccent),
-            SizedBox(width: 12),
+            Icon(Icons.warning_amber_rounded, color: colors.error),
+            const SizedBox(width: 12),
             Text(
               'Hapus Akun Permanen',
-              style: TextStyle(
+              style: text.titleMedium?.copyWith(
                 fontWeight: FontWeight.bold,
-                color: colorDarkBrown,
-                fontSize: 16,
+                color: colors.onSurface,
               ),
             ),
           ],
         ),
-        content: const Text(
+        content: Text(
           'Apakah Anda yakin ingin menghapus akun ini beserta seluruh data resep dan postingan diskusi Anda secara permanen?\n\nTindakan ini tidak bisa dibatalkan.',
-          style: TextStyle(height: 1.5, color: colorDarkBrown, fontSize: 13),
+          style: text.bodyMedium?.copyWith(
+            height: 1.5,
+            color: colors.onSurfaceVariant,
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c),
             child: const Text(
               'Batal',
-              style: TextStyle(
-                color: colorWarmGray,
-                fontWeight: FontWeight.bold,
-              ),
+              style: TextStyle(fontWeight: FontWeight.bold),
             ),
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red.shade600),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: colors.error,
+              foregroundColor: colors.onError,
+            ),
             onPressed: () {
               Navigator.pop(c);
               _deleteAccountData(context);
             },
             child: const Text(
               'Ya, Hapus Semua',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-              ),
+              style: TextStyle(fontWeight: FontWeight.bold),
             ),
           ),
         ],
@@ -112,6 +121,9 @@ class ProfileScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+
     final supabase = Supabase.instance.client;
     final user = supabase.auth.currentUser;
     final photoUrl = user?.userMetadata?['avatar_url']?.toString() ??
@@ -126,9 +138,9 @@ class ProfileScreen extends StatelessWidget {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
-          title: const Text(
+          title: Text(
             'Profil Saya',
-            style: TextStyle(fontWeight: FontWeight.bold),
+            style: text.titleLarge?.copyWith(fontWeight: FontWeight.bold),
           ),
           centerTitle: true,
         ),
@@ -149,11 +161,11 @@ class ProfileScreen extends StatelessWidget {
                       errorBuilder: (c, e, s) => Container(
                         width: 70,
                         height: 70,
-                        color: Colors.white.withAlpha((0.5 * 255).toInt()),
-                        child: const Icon(
+                        color: colors.primaryContainer,
+                        child: Icon(
                           Icons.person,
                           size: 35,
-                          color: colorDarkBrown,
+                          color: colors.onPrimaryContainer,
                         ),
                       ),
                     ),
@@ -161,27 +173,25 @@ class ProfileScreen extends StatelessWidget {
                   const SizedBox(height: 12),
                   Text(
                     displayName,
-                    style: const TextStyle(
-                      fontSize: 18,
+                    style: text.titleLarge?.copyWith(
                       fontWeight: FontWeight.w900,
-                      color: colorDarkBrown,
+                      color: colors.onSurface,
                     ),
                   ),
                   Text(
                     user?.email ?? '',
-                    style: const TextStyle(color: colorWarmGray, fontSize: 12),
+                    style: text.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
                   ),
                   const SizedBox(height: 16),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       SizedBox(
-                        width: 100,
                         height: 32,
                         child: OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: colorDarkBrown,
-                            side: const BorderSide(color: colorDarkBrown),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
@@ -190,20 +200,16 @@ class ProfileScreen extends StatelessWidget {
                           onPressed: () =>
                               LegalDialogHelper.showLegalDialog(context, true),
                           icon: const Icon(Icons.privacy_tip_rounded, size: 14),
-                          label: const Text(
-                            'Kebijakan',
-                            style: TextStyle(fontSize: 11),
-                          ),
+                          label: Text('Kebijakan', style: text.labelSmall),
                         ),
                       ),
                       const SizedBox(width: 10),
                       SizedBox(
                         height: 32,
-                        child: ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.red.shade400,
-                            foregroundColor: Colors.white,
-                            elevation: 0,
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: colors.errorContainer,
+                            foregroundColor: colors.onErrorContainer,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
@@ -216,9 +222,11 @@ class ProfileScreen extends StatelessWidget {
                             }
                           },
                           icon: const Icon(Icons.logout_rounded, size: 14),
-                          label: const Text(
+                          label: Text(
                             'Keluar',
-                            style: TextStyle(fontSize: 11),
+                            style: text.labelSmall?.copyWith(
+                              color: colors.onErrorContainer,
+                            ),
                           ),
                         ),
                       ),
@@ -227,15 +235,15 @@ class ProfileScreen extends StatelessWidget {
                   const SizedBox(height: 10),
                   TextButton.icon(
                     style: TextButton.styleFrom(
-                      foregroundColor: Colors.red.shade700,
+                      foregroundColor: colors.error,
                     ),
                     onPressed: () => _showDeleteConfirmation(context),
                     icon: const Icon(Icons.delete_forever_rounded, size: 16),
-                    label: const Text(
+                    label: Text(
                       'Hapus Akun Permanen',
-                      style: TextStyle(
-                        fontSize: 12,
+                      style: text.labelMedium?.copyWith(
                         fontWeight: FontWeight.bold,
+                        color: colors.error,
                       ),
                     ),
                   ),
@@ -246,6 +254,7 @@ class ProfileScreen extends StatelessWidget {
             Container(
               margin: const EdgeInsets.symmetric(horizontal: 16),
               padding: const EdgeInsets.all(4),
+              // Gaya glass tetap dipertahankan (sesuai app_theme.dart)
               decoration: BoxDecoration(
                 color: Colors.white.withAlpha((0.4 * 255).toInt()),
                 borderRadius: BorderRadius.circular(20),
@@ -254,16 +263,15 @@ class ProfileScreen extends StatelessWidget {
                 ),
               ),
               child: TabBar(
-                labelColor: colorDarkBrown,
-                unselectedLabelColor: colorWarmGray,
+                labelColor: colors.primary,
+                unselectedLabelColor: colors.onSurfaceVariant,
                 indicatorSize: TabBarIndicatorSize.tab,
                 dividerColor: Colors.transparent,
                 indicator: BoxDecoration(
                   color: Colors.white.withAlpha((0.8 * 255).toInt()),
                   borderRadius: BorderRadius.circular(16),
                 ),
-                labelStyle: const TextStyle(
-                  fontSize: 11,
+                labelStyle: text.labelSmall?.copyWith(
                   fontWeight: FontWeight.bold,
                 ),
                 tabs: const [
@@ -293,9 +301,9 @@ class ProfileScreen extends StatelessWidget {
                         .order('created_at', ascending: false),
                     builder: (context, snapshot) {
                       if (snapshot.connectionState == ConnectionState.waiting) {
-                        return const Center(
+                        return Center(
                           child: CircularProgressIndicator(
-                            color: colorDarkBrown,
+                            color: colors.primary,
                           ),
                         );
                       }
@@ -312,9 +320,9 @@ class ProfileScreen extends StatelessWidget {
                         .order('created_at', ascending: false),
                     builder: (context, snapshot) {
                       if (snapshot.connectionState == ConnectionState.waiting) {
-                        return const Center(
+                        return Center(
                           child: CircularProgressIndicator(
-                            color: colorDarkBrown,
+                            color: colors.primary,
                           ),
                         );
                       }
@@ -326,7 +334,7 @@ class ProfileScreen extends StatelessWidget {
                       return _buildRecipeList(context, docs, user?.id);
                     },
                   ),
-                  _buildMyDiscussionsTab(user?.id ?? ''),
+                  _buildMyDiscussionsTab(context, user?.id ?? ''),
                 ],
               ),
             )
@@ -336,17 +344,20 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildMyDiscussionsTab(String currentUserId) {
+  Widget _buildMyDiscussionsTab(BuildContext context, String currentUserId) {
+    final colors = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
     final supabase = Supabase.instance.client;
+
     return DefaultTabController(
       length: 2,
       child: Column(
         children: [
-          const TabBar(
-            labelColor: colorDarkBrown,
-            unselectedLabelColor: colorWarmGray,
-            indicatorColor: colorDarkBrown,
-            tabs: [
+          TabBar(
+            labelColor: colors.primary,
+            unselectedLabelColor: colors.onSurfaceVariant,
+            indicatorColor: colors.primary,
+            tabs: const [
               Tab(text: 'Postingan Saya'),
               Tab(text: 'Komentar Saya'),
             ],
@@ -361,9 +372,9 @@ class ProfileScreen extends StatelessWidget {
                       .eq('author_id', currentUserId),
                   builder: (context, snapshot) {
                     if (snapshot.connectionState == ConnectionState.waiting) {
-                      return const Center(
+                      return Center(
                         child: CircularProgressIndicator(
-                          color: colorDarkBrown,
+                          color: colors.primary,
                         ),
                       );
                     }
@@ -378,18 +389,20 @@ class ProfileScreen extends StatelessWidget {
                       .eq('author_id', currentUserId),
                   builder: (context, snapshot) {
                     if (snapshot.connectionState == ConnectionState.waiting) {
-                      return const Center(
+                      return Center(
                         child: CircularProgressIndicator(
-                          color: colorDarkBrown,
+                          color: colors.primary,
                         ),
                       );
                     }
                     final docs = snapshot.data ?? [];
                     if (docs.isEmpty) {
-                      return const Center(
+                      return Center(
                         child: Text(
                           'Belum ada komentar Anda.',
-                          style: TextStyle(color: colorWarmGray, fontSize: 13),
+                          style: text.bodyMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
                         ),
                       );
                     }
@@ -411,23 +424,21 @@ class ProfileScreen extends StatelessWidget {
                           child: ListTile(
                             title: Text(
                               data['content']?.toString() ?? '',
-                              style: const TextStyle(
-                                fontSize: 14,
+                              style: text.titleSmall?.copyWith(
                                 fontWeight: FontWeight.bold,
-                                color: colorDarkBrown,
+                                color: colors.onSurface,
                               ),
                             ),
                             subtitle: Text(
                               'Di Post: "${data['post_title'] ?? 'Diskusi'}"\n${formatTimeAgo(data['created_at'])}',
-                              style: const TextStyle(
-                                fontSize: 11,
-                                color: colorWarmGray,
+                              style: text.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
                               ),
                             ),
                             trailing: IconButton(
-                              icon: const Icon(
+                              icon: Icon(
                                 Icons.delete_outline_rounded,
-                                color: Colors.redAccent,
+                                color: colors.error,
                                 size: 20,
                               ),
                               onPressed: () async {
@@ -494,11 +505,14 @@ class ProfileScreen extends StatelessWidget {
     List docs,
     String? currentUserId,
   ) {
+    final colors = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+
     if (docs.isEmpty) {
-      return const Center(
+      return Center(
         child: Text(
           'Belum ada resep.',
-          style: TextStyle(color: colorWarmGray, fontSize: 13),
+          style: text.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
         ),
       );
     }
@@ -525,35 +539,36 @@ class ProfileScreen extends StatelessWidget {
                 width: 44,
                 height: 44,
                 fit: BoxFit.cover,
-                errorBuilder: (c, e, s) => const Icon(Icons.broken_image),
+                errorBuilder: (c, e, s) => Icon(
+                  Icons.broken_image,
+                  color: colors.onSurfaceVariant,
+                ),
               ),
             ),
             title: Text(
               data['title']?.toString() ?? 'Tanpa Judul',
-              style: const TextStyle(
+              style: text.titleSmall?.copyWith(
                 fontWeight: FontWeight.bold,
-                color: colorDarkBrown,
-                fontSize: 14,
+                color: colors.onSurface,
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
             subtitle: Text(
               isPublic ? '🌍 Publik' : '🔒 Privat',
-              style: TextStyle(
-                color: isPublic ? Colors.green.shade700 : colorSoftPeach,
+              style: text.labelSmall?.copyWith(
+                color: isPublic ? colors.tertiary : colors.onSurfaceVariant,
                 fontWeight: FontWeight.bold,
-                fontSize: 11,
               ),
             ),
             trailing: isOwner
                 ? PopupMenuButton<String>(
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.more_vert_rounded,
-                      color: colorDarkBrown,
+                      color: colors.onSurfaceVariant,
                       size: 20,
                     ),
-                    color: colorLightPeach,
+                    color: colors.surfaceContainer,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
                     ),
@@ -590,19 +605,19 @@ class ProfileScreen extends StatelessWidget {
                         value: 'toggle',
                         child: Text('Ubah Privasi'),
                       ),
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'delete',
                         child: Text(
                           'Hapus',
-                          style: TextStyle(color: Colors.red),
+                          style: TextStyle(color: colors.error),
                         ),
                       )
                     ],
                   )
-                : const Icon(
+                : Icon(
                     Icons.arrow_forward_ios_rounded,
                     size: 12,
-                    color: colorDarkBrown,
+                    color: colors.onSurfaceVariant,
                   ),
             onTap: () => Navigator.push(
               context,
@@ -620,11 +635,14 @@ class ProfileScreen extends StatelessWidget {
     BuildContext context,
     List docs,
   ) {
+    final colors = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+
     if (docs.isEmpty) {
-      return const Center(
+      return Center(
         child: Text(
           'Belum ada postingan.',
-          style: TextStyle(color: colorWarmGray, fontSize: 13),
+          style: text.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
         ),
       );
     }
@@ -648,15 +666,19 @@ class ProfileScreen extends StatelessWidget {
               data['content']?.toString() ?? '',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 13, color: colorDarkBrown),
+              style: text.bodyMedium?.copyWith(color: colors.onSurface),
             ),
             subtitle: Text(
               '${data['reply_count'] ?? 0} balasan • ${formatTimeAgo(data['created_at'])}',
-              style: const TextStyle(fontSize: 11, color: colorWarmGray),
+              style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
             ),
             trailing: PopupMenuButton<String>(
-              color: colorLightPeach,
-              icon: const Icon(Icons.more_vert_rounded, size: 20),
+              color: colors.surfaceContainer,
+              icon: Icon(
+                Icons.more_vert_rounded,
+                size: 20,
+                color: colors.onSurfaceVariant,
+              ),
               onSelected: (value) async {
                 if (value == 'delete') {
                   await Supabase.instance.client
@@ -666,11 +688,11 @@ class ProfileScreen extends StatelessWidget {
                 }
               },
               itemBuilder: (c) => [
-                const PopupMenuItem(
+                PopupMenuItem(
                   value: 'delete',
                   child: Text(
                     'Hapus',
-                    style: TextStyle(color: Colors.red, fontSize: 13),
+                    style: text.bodyMedium?.copyWith(color: colors.error),
                   ),
                 )
               ],
