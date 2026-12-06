@@ -4,6 +4,7 @@ import '../../core/utils/helpers.dart';
 import 'package:bean2cup/features/community/post_detail_screen.dart';
 import 'package:bean2cup/features/recipe/brew_setup_screen.dart';
 import 'package:bean2cup/features/recipe/create_recipe_screen.dart';
+import '../../core/theme/app_theme.dart';
 
 class HomeScreen extends StatelessWidget {
   final VoidCallback? onProfileTap;
@@ -44,7 +45,7 @@ class HomeScreen extends StatelessWidget {
               ),
             ),
             Expanded(
-              child: StreamBuilder<List>>(
+              child: StreamBuilder<List>(
                 stream: supabase
                     .from('notifications')
                     .stream(primaryKey: ['id'])
@@ -69,7 +70,7 @@ class HomeScreen extends StatelessWidget {
                     );
                   }
 
-                  final sortedDocs = List>.from(docs);
+                  final sortedDocs = List<Map<String, dynamic>>.from(docs);
                   sortedDocs.sort((a, b) {
                     final aTime = DateTime.tryParse(
                       a['created_at']?.toString() ?? '',
@@ -227,7 +228,7 @@ class HomeScreen extends StatelessWidget {
     final supabase = Supabase.instance.client;
     final currentUser = supabase.auth.currentUser;
 
-    return StreamBuilder<List>>(
+    return StreamBuilder<List<Map<String, dynamic>>>(
       stream: supabase.from('recipes').stream(primaryKey: ['id']),
       builder: (context, snapshot) {
         final colorScheme = Theme.of(context).colorScheme;
@@ -391,7 +392,7 @@ class HomeScreen extends StatelessWidget {
                               ],
                             ),
                           ),
-                          StreamBuilder<List>>(
+                          StreamBuilder<List<Map<String, dynamic>>>(
                             stream: supabase
                                 .from('notifications')
                                 .stream(primaryKey: ['id'])
