@@ -1,31 +1,39 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../../core/theme/app_theme.dart';
-import 'package:bean2cup/features/navigation/main_navigation.dart';
-import 'package:bean2cup/features/auth/welcome_screen.dart';
+import '../navigation/main_navigation.dart';
+import 'welcome_screen.dart';
 
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final auth = Supabase.instance.client.auth;
+
     return StreamBuilder<AuthState>(
-      stream: Supabase.instance.client.auth.onAuthStateChange,
+      stream: auth.onAuthStateChange,
       builder: (context, snapshot) {
+        final session = snapshot.data?.session ?? auth.currentSession;
+
         if (snapshot.connectionState == ConnectionState.waiting &&
-            Supabase.instance.client.auth.currentSession == null) {
-          return const AppBackground(
+            session == null) {
+          return AppBackground(
             child: Scaffold(
               backgroundColor: Colors.transparent,
               body: Center(
-                child: CircularProgressIndicator(color: colorDarkBrown),
+                child: CircularProgressIndicator(color: colors.primary),
               ),
             ),
           );
         }
-        final session =
-            snapshot.data?.session ?? Supabase.instance.client.auth.currentSession;
-        if (session != null) return const MainNavigation();
+
+        if (session != null) {
+          return const MainNavigation();
+        }
+
         return const WelcomeScreen();
       },
     );
