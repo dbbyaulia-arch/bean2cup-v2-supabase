@@ -275,11 +275,14 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
     );
   }
 
-  Widget _glassSection({required Widget child}) {
-    return buildGlassCard(
-      padding: const EdgeInsets.all(16),
-      radius: 24,
-      child: child,
+    Widget _glassSection({required Widget child}) {
+    return SizedBox(
+      width: double.infinity,
+      child: buildGlassCard(
+        padding: const EdgeInsets.all(16),
+        radius: 24,
+        child: child,
+      ),
     );
   }
 
@@ -605,7 +608,8 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
                                     color: colors.error),
                               ),
                             ],
-                          ),
+                          )._withBottomSpacing(),
+
                           const SizedBox(height: 12),
                           _textField(
                             hint: 'Judul tahapan (contoh: Blooming)',
