@@ -119,6 +119,76 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
+    Future<void> _deleteRecipe(BuildContext context, String docId) async {
+    try {
+      await Supabase.instance.client
+          .from('recipes')
+          .delete()
+          .eq('id', docId);
+
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Resep berhasil dihapus.')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal menghapus resep: $e')),
+        );
+      }
+    }
+  }
+
+  void _showDeleteRecipeConfirmation(
+    BuildContext context,
+    String docId,
+    String title,
+  ) {
+    final colors = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+
+    showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: colors.surfaceContainerHigh,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: Text(
+          'Hapus Resep?',
+          style: text.titleMedium?.copyWith(
+            fontWeight: FontWeight.bold,
+            color: colors.onSurface,
+          ),
+        ),
+        content: Text(
+          'Resep "$title" akan dihapus permanen dan tidak bisa dikembalikan.',
+          style: text.bodyMedium?.copyWith(
+            height: 1.5,
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: colors.error,
+              foregroundColor: colors.onError,
+            ),
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              _deleteRecipe(context, docId);
+            },
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+  }
+
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -589,11 +659,13 @@ class ProfileScreen extends StatelessWidget {
                             .from('recipes')
                             .update({'is_public': !isPublic})
                             .eq('id', docId);
+                            
                       } else if (value == 'delete') {
-                        await Supabase.instance.client
-                            .from('recipes')
-                            .delete()
-                            .eq('id', docId);
+                        _showDeleteRecipeConfirmation(
+                          context,
+                          docId,
+                          data['title']?.toString() ?? 'Tanpa Judul',
+                        );
                       }
                     },
                     itemBuilder: (BuildContext context) => [
