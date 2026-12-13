@@ -1,0 +1,23 @@
+
+name: Read Bean2Cup APK SHA-1
+
+on:
+  workflow_dispatch:
+
+jobs:
+  read-sha1:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Download existing APK
+        run: |
+          curl -L --fail \
+            "https://github.com/Anandanayakaaa/bean2cup-v2-supabase/releases/download/android-debug-2026-12-13/app-debug.apk" \
+            -o app-debug.apk
+
+      - name: Extract APK certificate SHA-1
+        run: |
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" \
+            -name apksigner | sort -V | tail -1)
+
+          "$APKSIGNER" verify --print-certs app-debug.apk
