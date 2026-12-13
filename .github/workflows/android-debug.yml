@@ -1,0 +1,44 @@
+name: Bean2Cup Android debug
+on:
+  push:
+    branches: [ci/android-debug-788aef1]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.0'
+          channel: stable
+      - run: |
+          flutter config --jdk-dir "$JAVA_HOME"
+          flutter pub get
+      - name: Skip Google Services processing only for debug without JSON
+        run: |
+          if ! find android/app -name google-services.json | grep -q .; then
+            echo >> android/app/build.gradle.kts
+            echo 'tasks.matching { it.name == "processDebugGoogleServices" }.configureEach { enabled = false }' >> android/app/build.gradle.kts
+          fi
+      - run: flutter build apk --debug --no-pub
+      - name: Verify APK signature
+        run: |
+          apk=build/app/outputs/flutter-apk/app-debug.apk
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" verify --verbose "$apk"
+          sha256sum "$apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bean2Cup-debug
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error

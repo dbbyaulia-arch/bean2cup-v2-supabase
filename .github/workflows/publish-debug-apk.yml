@@ -1,0 +1,42 @@
+name: Publish existing Android APK
+on:
+  push:
+    branches: [release/android-debug-20261213]
+    paths: [.github/workflows/publish-debug-apk.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: Anandanayakaaa/bean2cup-v2-supabase
+    steps:
+      - name: Download verified APK from successful build
+        run: gh run download 49123138452 --name Bean2Cup-debug --dir apk
+      - name: Verify original APK checksum
+        run: |
+          echo '2962342a4291e1c70dc9751957fbc09a45d9db8eebdd0009606b1a8fcd8fc7bf  apk/app-debug.apk' | sha256sum --check
+      - name: Publish debug release
+        run: |
+          cat > notes.md <<'NOTES'
+          APK Android Bean2Cup untuk instalasi langsung.
+          
+          Download app-debug.apk pada bagian Assets, buka di HP Android, lalu ikuti petunjuk instalasi.
+          
+          APK ini adalah build debug dari commit 039cec972979cf7b052424d685b539ebf7d87d4c, dengan kode aplikasi dari commit tim 788aef1a713de784bfa398c9d7e18d0f75d1b8cf. Dibangun menggunakan Flutter 3.44.0, JDK 17, dan Gradle 8.14.
+          
+          Build dan tanda tangan APK sudah diverifikasi. Instalasi pada perangkat fisik serta login Google dan Supabase belum diuji. Pemrosesan Google Services dilewati khusus build debug karena google-services.json tidak tersedia.
+          
+          SHA-256 APK
+          `2962342a4291e1c70dc9751957fbc09a45d9db8eebdd0009606b1a8fcd8fc7bf`
+          NOTES
+          gh release create android-debug-2026-12-13 apk/app-debug.apk --target 039cec972979cf7b052424d685b539ebf7d87d4c --title "Bean2Cup Android Debug — 13 Desember 2026" --notes-file notes.md --prerelease
+      - name: Verify published asset
+        run: |
+          gh release view android-debug-2026-12-13 --json url,assets,isDraft,isPrerelease
+          curl --fail --location --retry 3 https://github.com/Anandanayakaaa/bean2cup-v2-supabase/releases/download/android-debug-2026-12-13/app-debug.apk --output downloaded.apk
+          echo '2962342a4291e1c70dc9751957fbc09a45d9db8eebdd0009606b1a8fcd8fc7bf  downloaded.apk' | sha256sum --check
