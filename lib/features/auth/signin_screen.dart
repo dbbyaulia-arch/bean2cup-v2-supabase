@@ -111,66 +111,6 @@ Future<void> _submitEmailAuth() async {
   }
 }
 
-
-    final email = _emailCtrl.text.trim();
-    final password = _passCtrl.text.trim();
-
-    if (email.isEmpty || password.isEmpty) {
-      _showMessage('Email dan Password tidak boleh kosong.');
-      return;
-    }
-
-    setState(() => _isLoading = true);
-
-    try {
-      final supabase = Supabase.instance.client;
-
-      if (_isLoginMode) {
-        await supabase.auth.signInWithPassword(
-          email: email,
-          password: password,
-        );
-      } else {
-        final res = await supabase.auth.signUp(
-          email: email,
-          password: password,
-          data: {'full_name': 'Home Brewer'},
-        );
-
-        final user = res.user;
-        if (user != null) {
-          await supabase.from('users').upsert({
-            'user_id': user.id,
-            'email': user.email ?? email,
-            'nama': 'Home Brewer',
-            'has_seen_tutorial': false,
-          });
-        }
-
-        if (res.session == null) {
-          if (!mounted) return;
-
-          _showMessage(
-            'Registrasi berhasil! Silakan cek email untuk verifikasi '
-            'atau masuk ke akun Anda.',
-          );
-          setState(() => _isLoginMode = true);
-          return;
-        }
-      }
-
-      if (mounted) {
-        Navigator.popUntil(context, (route) => route.isFirst);
-      }
-    } catch (e) {
-      _showMessage('Gagal: $e');
-    } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
-    }
-  }
-
   Future<void> _loginDenganGoogle() async {
     if (!_agreed) {
       _showMessage('Harap setujui Syarat & Ketentuan terlebih dahulu.');
