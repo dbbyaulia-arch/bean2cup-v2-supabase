@@ -19,6 +19,14 @@ class EnvConfig {
     defaultValue: 'bean2cupp_preset',
   );
 
+  /// Alamat web Bean2Cup untuk link "Bagikan" postingan komunitas,
+  /// misalnya https://bean2cup.vercel.app. Boleh kosong: saat dijalankan
+  /// di Chrome, link otomatis memakai alamat halaman yang sedang dibuka.
+  static const String appBaseUrl = String.fromEnvironment(
+    'APP_BASE_URL',
+    defaultValue: '',
+  );
+
   static bool get isSupabaseConfigured =>
       supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/helpers.dart';
+import 'share_post_sheet.dart';
 
 class PostDetailScreen extends StatefulWidget {
   final String postId;
@@ -20,6 +21,7 @@ class PostDetailScreen extends StatefulWidget {
 class _PostDetailScreenState extends State<PostDetailScreen> {
   final _replyController = TextEditingController();
   bool _isReplying = false;
+  String? _errorText;
   Map<String, dynamic>? _selectedReplyTarget;
 
   Future<void> _decrementReplyCount() async {
@@ -38,51 +40,100 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     }
   }
 
+  /// Menerjemahkan error Supabase jadi pesan singkat yang bisa dibaca.
+  String _friendlyError(Object e) {
+    if (e is PostgrestException) {
+      final msg = e.message.toLowerCase();
+      if (e.code == '42501' || msg.contains('row-level security')) {
+        return 'Komentar ditolak aturan keamanan database (RLS). Minta admin Supabase cek policy tabel community_replies.';
+      }
+      if (e.code == '22P02' || msg.contains('invalid input syntax')) {
+        return 'Format data komentar tidak valid. Coba kirim ulang.';
+      }
+      return 'Gagal mengirim komentar: ${e.message}';
+    }
+    return 'Gagal mengirim komentar. Cek koneksi lalu coba lagi.';
+  }
+
   Future<void> _sendReply() async {
-    if (_replyController.text.trim().isEmpty) return;
+    final replyText = _replyController.text.trim();
+    if (replyText.isEmpty) return;
+
+    final supabase = Supabase.instance.client;
+    final user = supabase.auth.currentUser;
+    if (user == null) {
+      setState(() => _errorText = 'Kamu harus login dulu untuk berkomentar.');
+      return;
+    }
+
     setState(() {
       _isReplying = true;
+      _errorText = null;
     });
+
+    // Komentar utama dikirim dengan parent_id = null, bukan string kosong ''.
+    // Kalau kolom parent_id bertipe uuid, '' ditolak Postgres dengan error
+    // "invalid input syntax for type uuid" (kemungkinan besar sumber error
+    // "invalid" saat berkomentar).
+    String? parentId;
+    String replyToName = '';
+    String replyToUid = '';
+
+    if (_selectedReplyTarget != null) {
+      final targetParent = _selectedReplyTarget!['parent_id']?.toString() ?? '';
+      parentId = targetParent.isEmpty
+          ? _selectedReplyTarget!['id'].toString()
+          : targetParent;
+      replyToName = _selectedReplyTarget!['author_name']?.toString() ?? '';
+      replyToUid = _selectedReplyTarget!['author_id']?.toString() ?? '';
+    }
+
+    final authorName = user.userMetadata?['full_name']?.toString() ??
+        user.userMetadata?['name']?.toString() ??
+        user.email?.split('@').first ??
+        'Barista Baru';
+    final authorPhoto = user.userMetadata?['avatar_url']?.toString() ??
+        user.userMetadata?['picture']?.toString() ??
+        '';
+
+    // Langkah 1 (wajib): simpan komentarnya.
     try {
-      final supabase = Supabase.instance.client;
-      final user = supabase.auth.currentUser;
-      final replyText = _replyController.text.trim();
-
-      String parentId = '';
-      String replyToName = '';
-      String replyToUid = '';
-
-      if (_selectedReplyTarget != null) {
-        parentId = _selectedReplyTarget!['parent_id'] == '' ||
-                _selectedReplyTarget!['parent_id'] == null
-            ? _selectedReplyTarget!['id'].toString()
-            : _selectedReplyTarget!['parent_id'].toString();
-        replyToName = _selectedReplyTarget!['author_name']?.toString() ?? '';
-        replyToUid = _selectedReplyTarget!['author_id']?.toString() ?? '';
-      }
-
-      final authorName = user?.userMetadata?['full_name']?.toString() ??
-          user?.userMetadata?['name']?.toString() ??
-          user?.email?.split('@').first ??
-          'Barista Baru';
-      final authorPhoto = user?.userMetadata?['avatar_url']?.toString() ??
-          user?.userMetadata?['picture']?.toString() ??
-          '';
-
-      final Map<String, dynamic> replyData = {
+      await supabase.from('community_replies').insert({
         'post_id': widget.postId,
         'post_title':
             widget.postData['content']?.toString() ?? 'Postingan Komunitas',
         'content': replyText,
-        'author_id': user?.id,
+        'author_id': user.id,
         'author_name': authorName,
         'author_photo': authorPhoto,
         'parent_id': parentId,
         'reply_to_name': replyToName,
-      };
+      });
+    } catch (e) {
+      debugPrint('Insert komentar gagal: $e');
+      if (mounted) {
+        setState(() {
+          _isReplying = false;
+          _errorText = _friendlyError(e);
+        });
+      }
+      return;
+    }
 
-      await supabase.from('community_replies').insert(replyData);
+    // Komentar sudah tersimpan: bersihkan kolom input sekarang juga,
+    // supaya langkah tambahan di bawah tidak membuat komentar terkirim dua kali.
+    if (mounted) {
+      _replyController.clear();
+      setState(() {
+        _selectedReplyTarget = null;
+        _isReplying = false;
+      });
+      FocusScope.of(context).unfocus();
+    }
 
+    // Langkah 2 (tambahan): update jumlah balasan. Kalau gagal (misalnya
+    // diblokir RLS di postingan orang lain), komentar tetap tersimpan.
+    try {
       final postRow = await supabase
           .from('community_posts')
           .select('reply_count')
@@ -93,54 +144,83 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           .from('community_posts')
           .update({'reply_count': currentCount + 1})
           .eq('id', widget.postId);
-
-      final String postOwnerId =
-          widget.postData['author_id']?.toString() ?? '';
-
-      if (user != null) {
-        if (replyToUid.isNotEmpty && user.id != replyToUid) {
-          await supabase.from('notifications').insert({
-            'target_id': replyToUid,
-            'title': 'Komentar Anda Dibalas 💬',
-            'message': '$authorName membalas balasan Anda: "$replyText"',
-            'is_read': false,
-            'post_id': widget.postId,
-          });
-        }
-
-        if (postOwnerId.isNotEmpty &&
-            user.id != postOwnerId &&
-            replyToUid != postOwnerId) {
-          await supabase.from('notifications').insert({
-            'target_id': postOwnerId,
-            'title': 'Diskusi Anda Mendapat Tanggapan 💬',
-            'message': '$authorName ikut berkomentar di thread Anda.',
-            'is_read': false,
-            'post_id': widget.postId,
-          });
-        }
-      }
-
-      if (mounted) {
-        _replyController.clear();
-        setState(() {
-          _selectedReplyTarget = null;
-        });
-        FocusScope.of(context).unfocus();
-      }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal: $e')),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isReplying = false;
-        });
+      debugPrint('Update reply_count gagal: $e');
+    }
+
+    // Langkah 3 (tambahan): kirim notifikasi ke pemilik postingan dan ke
+    // orang yang dibalas. Tidak mengirim notifikasi ke diri sendiri.
+    await _sendCommentNotifications(
+      authorId: user.id,
+      authorName: authorName,
+      replyText: replyText,
+      replyToUid: replyToUid,
+    );
+  }
+
+  Future<void> _sendCommentNotifications({
+    required String authorId,
+    required String authorName,
+    required String replyText,
+    required String replyToUid,
+  }) async {
+    final supabase = Supabase.instance.client;
+    final postOwnerId = widget.postData['author_id']?.toString() ?? '';
+    final snippet =
+        replyText.length > 80 ? '${replyText.substring(0, 80)}...' : replyText;
+
+    final List<Map<String, dynamic>> notifs = [];
+
+    if (replyToUid.isNotEmpty && replyToUid != authorId) {
+      notifs.add({
+        'target_id': replyToUid,
+        'title': 'Komentarmu Dibalas 💬',
+        'message': '$authorName membalas komentarmu: "$snippet"',
+        'is_read': false,
+        'post_id': widget.postId,
+      });
+    }
+
+    if (postOwnerId.isNotEmpty &&
+        postOwnerId != authorId &&
+        postOwnerId != replyToUid) {
+      notifs.add({
+        'target_id': postOwnerId,
+        'title': 'Komentar Baru di Postinganmu 💬',
+        'message': '$authorName menambahkan komentar: "$snippet"',
+        'is_read': false,
+        'post_id': widget.postId,
+      });
+    }
+
+    for (final n in notifs) {
+      try {
+        await supabase.from('notifications').insert(n);
+      } catch (e) {
+        debugPrint('Kirim notifikasi gagal: $e');
       }
     }
+  }
+
+  Future<void> _deleteReply(String replyId) async {
+    try {
+      await Supabase.instance.client
+          .from('community_replies')
+          .delete()
+          .eq('id', replyId);
+      await _decrementReplyCount();
+    } catch (e) {
+      debugPrint('Hapus komentar gagal: $e');
+      if (mounted) {
+        setState(() => _errorText = 'Gagal menghapus komentar. Coba lagi.');
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _replyController.dispose();
+    super.dispose();
   }
 
   @override
@@ -150,7 +230,20 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     return AppBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        appBar: AppBar(title: const Text('Detail Diskusi')),
+        appBar: AppBar(
+          title: const Text('Detail Diskusi'),
+          actions: [
+            IconButton(
+              tooltip: 'Bagikan',
+              icon: const Icon(Icons.share_rounded),
+              onPressed: () => showSharePostSheet(
+                context,
+                postId: widget.postId,
+                content: widget.postData['content']?.toString(),
+              ),
+            ),
+          ],
+        ),
         body: Column(
           children: [
             Expanded(
@@ -341,15 +434,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                         size: 16,
                                                         color: Colors.redAccent,
                                                       ),
-                                                      onPressed: () async {
-                                                        await supabase
-                                                            .from(
-                                                              'community_replies',
-                                                            )
-                                                            .delete()
-                                                            .eq('id', mId);
-                                                        await _decrementReplyCount();
-                                                      },
+                                                      onPressed: () =>
+                                                          _deleteReply(mId),
                                                     )
                                                 ],
                                               ),
@@ -455,15 +541,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                             color: Colors
                                                                 .redAccent,
                                                           ),
-                                                          onPressed: () async {
-                                                            await supabase
-                                                                .from(
-                                                                  'community_replies',
-                                                                )
-                                                                .delete()
-                                                                .eq('id', cId);
-                                                            await _decrementReplyCount();
-                                                          },
+                                                          onPressed: () =>
+                                                              _deleteReply(cId),
                                                         )
                                                     ],
                                                   ),
@@ -541,12 +620,11 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
             ),
             SafeArea(
               child: Container(
-                padding: EdgeInsets.only(
-                  left: 16,
-                  right: 16,
-                  top: 12,
-                  bottom: MediaQuery.of(context).viewInsets.bottom + 12,
-                ),
+                // Scaffold sudah otomatis naik saat keyboard muncul, jadi
+                // viewInsets tidak ditambahkan lagi di sini. Sebelumnya
+                // ditambahkan dua kali, sehingga kolom komentar melompat
+                // terlalu tinggi dan menutupi postingan.
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
                 decoration: BoxDecoration(
                   color: Colors.white.withAlpha((0.85 * 255).toInt()),
                   border: Border(
@@ -558,6 +636,38 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (_errorText != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8.0),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Icon(
+                              Icons.error_outline_rounded,
+                              size: 16,
+                              color: Colors.redAccent,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                _errorText!,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.redAccent,
+                                ),
+                              ),
+                            ),
+                            GestureDetector(
+                              onTap: () => setState(() => _errorText = null),
+                              child: const Icon(
+                                Icons.close_rounded,
+                                size: 16,
+                                color: colorWarmGray,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     if (_selectedReplyTarget != null)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8.0),

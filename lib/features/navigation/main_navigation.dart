@@ -1,4 +1,5 @@
 import 'dart:ui';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/theme/app_theme.dart';
@@ -7,6 +8,7 @@ import '../home/home_screen.dart';
 import '../explore/explore_screen.dart';
 import '../wheel/interactive_wheel_screen.dart';
 import '../community/community_screen.dart';
+import '../community/post_detail_screen.dart';
 import '../profile/profile_screen.dart';
 
 class MainNavigation extends StatefulWidget {
@@ -18,10 +20,53 @@ class MainNavigation extends StatefulWidget {
 class _MainNavigationState extends State<MainNavigation> {
   int _selectedIndex = 0;
 
+  /// Supaya link ?post=... hanya dibuka sekali per sesi aplikasi.
+  static bool _sharedLinkHandled = false;
+
   @override
   void initState() {
     super.initState();
     _checkTutorialStatus();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openSharedPost());
+  }
+
+  /// Kalau app dibuka dari link bagikan (contoh: .../?post=<id>),
+  /// pindah ke tab Komunitas lalu buka detail postingan itu.
+  Future<void> _openSharedPost() async {
+    if (_sharedLinkHandled || !kIsWeb) return;
+    final postId = Uri.base.queryParameters['post'];
+    if (postId == null || postId.isEmpty) return;
+    _sharedLinkHandled = true;
+
+    try {
+      final post = await Supabase.instance.client
+          .from('community_posts')
+          .select()
+          .eq('id', postId)
+          .maybeSingle();
+      if (!mounted) return;
+      if (post == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Postingan yang dibagikan sudah tidak tersedia.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
+      setState(() => _selectedIndex = 3);
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => PostDetailScreen(
+            postId: postId,
+            postData: Map<String, dynamic>.from(post),
+          ),
+        ),
+      );
+    } catch (e) {
+      debugPrint('Gagal membuka postingan dari link: $e');
+    }
   }
 
   Future<void> _checkTutorialStatus() async {
