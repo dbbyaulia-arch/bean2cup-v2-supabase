@@ -650,20 +650,23 @@ class HomeScreen extends StatelessWidget {
                         GestureDetector(
                           onTap: () async {
                             if (currentUserId.isEmpty) return;
-                            final updatedLikes = List<String>.from(
-                              likedBy.map((e) => e.toString()),
-                            );
-                            if (isLiked) {
-                              updatedLikes.remove(currentUserId);
-                            } else if (!updatedLikes.contains(currentUserId)) {
-                              updatedLikes.add(currentUserId);
+                            try {
+                              // Like/unlike is handled by a SECURITY DEFINER
+                              // RPC so RLS does not require every user to update
+                              // the entire recipe row.
+                              await Supabase.instance.client.rpc(
+                                'toggle_recipe_like',
+                                params: {'p_recipe_id': docId},
+                              );
+                            } catch (e) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('Gagal mengubah like: $e'),
+                                  ),
+                                );
+                              }
                             }
-                            await Supabase.instance.client
-                                .from('recipes')
-                                .update({
-                              'liked_by': updatedLikes,
-                              'like_count': updatedLikes.length,
-                            }).eq('id', docId);
                           },
                           child: Container(
                             padding: const EdgeInsets.symmetric(
