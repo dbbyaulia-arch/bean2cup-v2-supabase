@@ -130,7 +130,7 @@ Future<void> _submitEmailAuth() async {
       if (Platform.isAndroid || Platform.isIOS) {
         final googleSignIn = GoogleSignIn(
           serverClientId:
-          '893100190778-skfdjfm52sqrh90gn0aprrjm9uh6jvs4.apps.googleusercontent.com',
+          '893100190778-r8qrcs7tomad4ap5g95ct3hv8s69shu7.apps.googleusercontent.com',
         );
 
         var googleUser = await googleSignIn.signInSilently();
