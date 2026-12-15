@@ -5,14 +5,30 @@ import '../../core/utils/helpers.dart';
 import 'create_post_screen.dart';
 import 'post_detail_screen.dart';
 
-
-class CommunityScreen extends StatelessWidget {
+class CommunityScreen extends StatefulWidget {
   const CommunityScreen({super.key});
 
   @override
+  State<CommunityScreen> createState() => _CommunityScreenState();
+}
+
+class _CommunityScreenState extends State<CommunityScreen> {
+  final _supabase = Supabase.instance.client;
+  late final Stream<List<Map<String, dynamic>>> _postsStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _postsStream = _supabase
+        .from('community_posts')
+        .stream(primaryKey: ['id'])
+        .order('created_at', ascending: false);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final supabase = Supabase.instance.client;
-    final currentUser = supabase.auth.currentUser;
+    final currentUser = _supabase.auth.currentUser;
+    final colors = Theme.of(context).colorScheme;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -26,14 +42,18 @@ class CommunityScreen extends StatelessWidget {
       body: Stack(
         children: [
           StreamBuilder<List>(
-            stream: supabase
-                .from('community_posts')
-                .stream(primaryKey: ['id'])
-                .order('created_at', ascending: false),
+            stream: _postsStream,
             builder: (context, snapshot) {
               if (snapshot.connectionState == ConnectionState.waiting) {
                 return const Center(
                   child: CircularProgressIndicator(color: colorDarkBrown),
+                );
+              }
+              if (snapshot.hasError) {
+                return const Center(
+                  child: Text(
+                    'Gagal memuat komunitas. Coba buka ulang halaman.',
+                  ),
                 );
               }
               final posts = snapshot.data ?? [];
@@ -57,18 +77,18 @@ class CommunityScreen extends StatelessWidget {
                 itemBuilder: (context, index) {
                   final data = posts[index];
                   final String postId = data['id']?.toString() ?? '';
-                  List<dynamic> likedBy =
-                      data['liked_by'] is List ? data['liked_by'] : [];
+                  List<dynamic> likedBy = data['liked_by'] is List
+                      ? data['liked_by']
+                      : [];
                   bool isLiked = likedBy.contains(currentUser?.id);
 
                   return GestureDetector(
+                    key: ValueKey(postId),
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (context) => PostDetailScreen(
-                          postId: postId,
-                          postData: data,
-                        ),
+                        builder: (context) =>
+                            PostDetailScreen(postId: postId, postData: data),
                       ),
                     ),
                     child: buildGlassCard(
@@ -117,10 +137,10 @@ class CommunityScreen extends StatelessWidget {
                                         fontSize: 11,
                                         color: colorWarmGray,
                                       ),
-                                    )
+                                    ),
                                   ],
                                 ),
-                              )
+                              ),
                             ],
                           ),
                           const SizedBox(height: 12),
@@ -142,62 +162,16 @@ class CommunityScreen extends StatelessWidget {
                                 width: double.infinity,
                                 fit: BoxFit.fitWidth,
                               ),
-                            )
+                            ),
                           ],
                           const Divider(height: 24, color: Colors.white),
                           Row(
                             children: [
-                              GestureDetector(
-                                onTap: () async {
-                                  if (currentUser == null) return;
-                                  final updatedLikes = List<String>.from(
-                                    likedBy.map((e) => e.toString()),
-                                  );
-                                  if (isLiked) {
-                                    updatedLikes.remove(currentUser.id);
-                                  } else {
-                                    if (!updatedLikes.contains(currentUser.id)) {
-                                      updatedLikes.add(currentUser.id);
-                                    }
-                                  }
-                                  await supabase
-                                      .from('community_posts')
-                                      .update({'liked_by': updatedLikes})
-                                      .eq('id', postId);
-                                },
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 6,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white
-                                        .withAlpha((0.5 * 255).toInt()),
-                                    borderRadius: BorderRadius.circular(16),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        isLiked
-                                            ? Icons.favorite_rounded
-                                            : Icons.favorite_border_rounded,
-                                        size: 16,
-                                        color: isLiked
-                                            ? Colors.redAccent
-                                            : colorWarmGray,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        '${likedBy.length}',
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold,
-                                          color: colorDarkBrown,
-                                        ),
-                                      )
-                                    ],
-                                  ),
-                                ),
+                              _PostLikeButton(
+                                postId: postId,
+                                userId: currentUser?.id,
+                                isLiked: isLiked,
+                                likeCount: likedBy.length,
                               ),
                               const SizedBox(width: 12),
                               Container(
@@ -206,8 +180,9 @@ class CommunityScreen extends StatelessWidget {
                                   vertical: 6,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: Colors.white
-                                      .withAlpha((0.5 * 255).toInt()),
+                                  color: Colors.white.withAlpha(
+                                    (0.5 * 255).toInt(),
+                                  ),
                                   borderRadius: BorderRadius.circular(16),
                                 ),
                                 child: Row(
@@ -225,13 +200,13 @@ class CommunityScreen extends StatelessWidget {
                                         fontSize: 12,
                                         fontWeight: FontWeight.bold,
                                       ),
-                                    )
+                                    ),
                                   ],
                                 ),
                               ),
-                              const Spacer(), 
+                              const Spacer(),
                             ],
-                          )
+                          ),
                         ],
                       ),
                     ),
@@ -244,7 +219,8 @@ class CommunityScreen extends StatelessWidget {
             bottom: 140,
             right: 24,
             child: FloatingActionButton(
-              backgroundColor: colorDarkBrown,
+              backgroundColor: colors.primary,
+              foregroundColor: colors.onPrimary,
               elevation: 4,
               onPressed: () => Navigator.push(
                 context,
@@ -252,13 +228,141 @@ class CommunityScreen extends StatelessWidget {
                   builder: (context) => const CreatePostScreen(),
                 ),
               ),
-              child: const Icon(
-                Icons.chat_bubble_outline_rounded,
-                color: colorLightPeach,
+              child: const Icon(Icons.chat_bubble_outline_rounded),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// Use the confirmed RPC result immediately; Realtime can still update the card.
+class _PostLikeButton extends StatefulWidget {
+  final String postId;
+  final String? userId;
+  final bool isLiked;
+  final int likeCount;
+
+  const _PostLikeButton({
+    required this.postId,
+    required this.userId,
+    required this.isLiked,
+    required this.likeCount,
+  });
+
+  @override
+  State<_PostLikeButton> createState() => _PostLikeButtonState();
+}
+
+class _PostLikeButtonState extends State<_PostLikeButton> {
+  late bool _isLiked;
+  late int _likeCount;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _isLiked = widget.isLiked;
+    _likeCount = widget.likeCount;
+  }
+
+  @override
+  void didUpdateWidget(covariant _PostLikeButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.postId != widget.postId ||
+        oldWidget.userId != widget.userId ||
+        oldWidget.isLiked != widget.isLiked ||
+        oldWidget.likeCount != widget.likeCount) {
+      _isLiked = widget.isLiked;
+      _likeCount = widget.likeCount;
+    }
+  }
+
+  Future<void> _toggleLike() async {
+    if (_busy) return;
+    final supabase = Supabase.instance.client;
+    if (supabase.auth.currentUser == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Login dulu untuk memberi like.')),
+      );
+      return;
+    }
+    if (widget.postId.isEmpty) return;
+
+    setState(() => _busy = true);
+    try {
+      final result = await supabase.rpc(
+        'toggle_post_like',
+        params: {'p_post_id': widget.postId},
+      );
+      if (result is! List || result.isEmpty || result.first is! Map) {
+        throw StateError('Respons toggle_post_like tidak valid.');
+      }
+      final row = result.first as Map;
+      final liked = row['liked'];
+      final count = row['like_count'];
+      if (liked is! bool || count is! num) {
+        throw StateError('Data like dari database tidak valid.');
+      }
+      if (!mounted) return;
+      setState(() {
+        _isLiked = liked;
+        _likeCount = count.toInt();
+      });
+    } catch (e) {
+      debugPrint('toggle_post_like gagal: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Gagal mengubah like: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _busy ? () {} : _toggleLike,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: Colors.white.withAlpha((0.5 * 255).toInt()),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Row(
+          children: [
+            if (_busy)
+              const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: colorDarkBrown,
+                ),
+              )
+            else
+              Icon(
+                _isLiked
+                    ? Icons.favorite_rounded
+                    : Icons.favorite_border_rounded,
+                size: 16,
+                color: _isLiked ? Colors.redAccent : colorWarmGray,
+              ),
+            const SizedBox(width: 6),
+            Text(
+              '$_likeCount',
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                color: colorDarkBrown,
               ),
             ),
-          )
-        ],
+          ],
+        ),
       ),
     );
   }

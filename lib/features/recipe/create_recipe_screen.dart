@@ -12,11 +12,7 @@ class CreateRecipeScreen extends StatefulWidget {
   final String? recipeId;
   final Map<String, dynamic>? initialData;
 
-  const CreateRecipeScreen({
-    super.key,
-    this.recipeId,
-    this.initialData,
-  });
+  const CreateRecipeScreen({super.key, this.recipeId, this.initialData});
 
   @override
   State<CreateRecipeScreen> createState() => _CreateRecipeScreenState();
@@ -105,8 +101,9 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Gagal upload: $e')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Gagal upload: $e')));
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -159,8 +156,9 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
     }
 
     setState(() => _isSaving = true);
-    final filteredIngredients =
-        _ingredients.where((e) => e.trim().isNotEmpty).toList();
+    final filteredIngredients = _ingredients
+        .where((e) => e.trim().isNotEmpty)
+        .toList();
     final filteredTools = _tools.where((e) => e.trim().isNotEmpty).toList();
 
     try {
@@ -196,16 +194,17 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
         'tools': filteredTools,
         'steps': _steps,
         'is_public': _isPublic,
-        'like_count': widget.initialData?['like_count'] ?? 0,
       };
 
       if (widget.recipeId == null) {
-        final authorName = user?.userMetadata?['full_name']?.toString() ??
+        final authorName =
+            user?.userMetadata?['full_name']?.toString() ??
             user?.email?.split('@').first ??
             'Barista';
         recipeData['creator_id'] = user?.id;
         recipeData['author'] = authorName;
         recipeData['liked_by'] = <String>[];
+        recipeData['like_count'] = 0;
         await supabase.from('recipes').insert(recipeData);
       } else {
         await supabase
@@ -217,8 +216,9 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Gagal: $e')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Gagal: $e')));
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -298,15 +298,17 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
       onChanged: onChanged,
       maxLines: maxLines,
       keyboardType: keyboardType,
-      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-            color: colors.onSurface,
-          ),
+      style: Theme.of(
+        context,
+      ).textTheme.bodyLarge?.copyWith(color: colors.onSurface),
       decoration: InputDecoration(
         hintText: hint,
         filled: true,
         fillColor: colors.surface.withValues(alpha: 0.72),
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 15,
+        ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide(color: colors.outlineVariant),
@@ -325,7 +327,11 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
 
   Widget _buildAddStepButton(String label, String type, IconData icon) {
     return ActionChip(
-      avatar: Icon(icon, size: 18, color: Theme.of(context).colorScheme.primary),
+      avatar: Icon(
+        icon,
+        size: 18,
+        color: Theme.of(context).colorScheme.primary,
+      ),
       label: Text(label),
       onPressed: _isSaving ? null : () => _addStep(type),
     );
@@ -377,30 +383,31 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
                             height: 180,
                             width: double.infinity,
                             decoration: BoxDecoration(
-                              color: colors.surfaceContainerHighest
-                                  .withValues(alpha: 0.65),
+                              color: colors.surfaceContainerHighest.withValues(
+                                alpha: 0.65,
+                              ),
                               borderRadius: BorderRadius.circular(20),
                               border: Border.all(color: colors.outlineVariant),
                             ),
                             clipBehavior: Clip.antiAlias,
                             child: _selectedThumbnail != null
                                 ? (kIsWeb
-                                    ? Image.network(
-                                        _selectedThumbnail!.path,
-                                        fit: BoxFit.cover,
-                                      )
-                                    : Image.file(
-                                        File(_selectedThumbnail!.path),
-                                        fit: BoxFit.cover,
-                                      ))
+                                      ? Image.network(
+                                          _selectedThumbnail!.path,
+                                          fit: BoxFit.cover,
+                                        )
+                                      : Image.file(
+                                          File(_selectedThumbnail!.path),
+                                          fit: BoxFit.cover,
+                                        ))
                                 : existingThumbnail.isNotEmpty
-                                    ? Image.network(
-                                        existingThumbnail,
-                                        fit: BoxFit.cover,
-                                        errorBuilder: (_, __, ___) =>
-                                            _thumbnailPlaceholder(colors, text),
-                                      )
-                                    : _thumbnailPlaceholder(colors, text),
+                                ? Image.network(
+                                    existingThumbnail,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) =>
+                                        _thumbnailPlaceholder(colors, text),
+                                  )
+                                : _thumbnailPlaceholder(colors, text),
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -426,7 +433,10 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
                         const SizedBox(height: 8),
                         SwitchListTile.adaptive(
                           contentPadding: EdgeInsets.zero,
-                          title: Text('Publikasikan Resep', style: text.titleMedium),
+                          title: Text(
+                            'Publikasikan Resep',
+                            style: text.titleMedium,
+                          ),
                           subtitle: Text(
                             _isPublic
                                 ? 'Resep dapat dilihat pengguna lain.'
@@ -473,8 +483,8 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
                                     onPressed: _isSaving
                                         ? null
                                         : () => setState(
-                                              () => _ingredients.removeAt(index),
-                                            ),
+                                            () => _ingredients.removeAt(index),
+                                          ),
                                     icon: Icon(
                                       Icons.remove_circle_outline,
                                       color: colors.error,
@@ -526,8 +536,8 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
                                     onPressed: _isSaving
                                         ? null
                                         : () => setState(
-                                              () => _tools.removeAt(index),
-                                            ),
+                                            () => _tools.removeAt(index),
+                                          ),
                                     icon: Icon(
                                       Icons.remove_circle_outline,
                                       color: colors.error,
@@ -587,7 +597,10 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
                                 radius: 17,
                                 backgroundColor: colors.primaryContainer,
                                 foregroundColor: colors.onPrimaryContainer,
-                                child: Text('${index + 1}', style: text.labelLarge),
+                                child: Text(
+                                  '${index + 1}',
+                                  style: text.labelLarge,
+                                ),
                               ),
                               const SizedBox(width: 10),
                               Expanded(
@@ -601,8 +614,10 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
                                 onPressed: _isSaving
                                     ? null
                                     : () => _removeStep(index),
-                                icon: Icon(Icons.delete_outline_rounded,
-                                    color: colors.error),
+                                icon: Icon(
+                                  Icons.delete_outline_rounded,
+                                  color: colors.error,
+                                ),
                               ),
                             ],
                           ),
@@ -610,7 +625,8 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
                           _textField(
                             hint: 'Judul tahapan (contoh: Blooming)',
                             initialValue: step['title']?.toString() ?? '',
-                            onChanged: (value) => _steps[index]['title'] = value,
+                            onChanged: (value) =>
+                                _steps[index]['title'] = value,
                           ),
                           const SizedBox(height: 12),
                           if (type == 'text')
@@ -654,13 +670,15 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
                                 onPressed: _isSaving
                                     ? null
                                     : () => _pickMediaLangkah(
-                                          index,
-                                          isVideo: type == 'local_video',
-                                        ),
+                                        index,
+                                        isVideo: type == 'local_video',
+                                      ),
                                 icon: const Icon(Icons.upload_file_rounded),
-                                label: Text(content.isEmpty
-                                    ? 'Upload Media'
-                                    : 'Ganti Media'),
+                                label: Text(
+                                  content.isEmpty
+                                      ? 'Upload Media'
+                                      : 'Ganti Media',
+                                ),
                               ),
                             if (type == 'video')
                               OutlinedButton.icon(
@@ -668,9 +686,11 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
                                     ? null
                                     : () => _showYouTubeInputDialog(index),
                                 icon: const Icon(Icons.link_rounded),
-                                label: Text(content.isEmpty
-                                    ? 'Tambahkan Link YouTube'
-                                    : 'Ubah Link YouTube'),
+                                label: Text(
+                                  content.isEmpty
+                                      ? 'Tambahkan Link YouTube'
+                                      : 'Ubah Link YouTube',
+                                ),
                               ),
                           ],
                         ],
@@ -694,11 +714,31 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
                           spacing: 8,
                           runSpacing: 8,
                           children: [
-                            _buildAddStepButton('Teks', 'text', Icons.text_fields_rounded),
-                            _buildAddStepButton('Timer', 'timer', Icons.timer_rounded),
-                            _buildAddStepButton('Foto', 'image', Icons.image_rounded),
-                            _buildAddStepButton('Video Lokal', 'local_video', Icons.video_file_rounded),
-                            _buildAddStepButton('YouTube', 'video', Icons.smart_display_rounded),
+                            _buildAddStepButton(
+                              'Teks',
+                              'text',
+                              Icons.text_fields_rounded,
+                            ),
+                            _buildAddStepButton(
+                              'Timer',
+                              'timer',
+                              Icons.timer_rounded,
+                            ),
+                            _buildAddStepButton(
+                              'Foto',
+                              'image',
+                              Icons.image_rounded,
+                            ),
+                            _buildAddStepButton(
+                              'Video Lokal',
+                              'local_video',
+                              Icons.video_file_rounded,
+                            ),
+                            _buildAddStepButton(
+                              'YouTube',
+                              'video',
+                              Icons.smart_display_rounded,
+                            ),
                           ],
                         ),
                       ],
@@ -727,9 +767,11 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
                             ),
                           )
                         : const Icon(Icons.save_rounded),
-                    label: Text(_isSaving
-                        ? 'Menyimpan...'
-                        : (isEditing ? 'Simpan Perubahan' : 'Simpan Resep')),
+                    label: Text(
+                      _isSaving
+                          ? 'Menyimpan...'
+                          : (isEditing ? 'Simpan Perubahan' : 'Simpan Resep'),
+                    ),
                   ),
                 ),
               ),
@@ -757,8 +799,6 @@ class _CreateRecipeScreenState extends State<CreateRecipeScreen> {
 }
 
 extension on Widget {
-  Widget _withBottomSpacing() => Padding(
-        padding: const EdgeInsets.only(bottom: 14),
-        child: this,
-      );
+  Widget _withBottomSpacing() =>
+      Padding(padding: const EdgeInsets.only(bottom: 14), child: this);
 }
