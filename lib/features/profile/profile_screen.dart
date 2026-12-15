@@ -56,9 +56,9 @@ class ProfileScreen extends StatelessWidget {
       if (context.mounted) Navigator.pop(context);
 
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal menghapus data: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Gagal menghapus data: $e')));
       }
     }
   }
@@ -119,12 +119,9 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-    Future<void> _deleteRecipe(BuildContext context, String docId) async {
+  Future<void> _deleteRecipe(BuildContext context, String docId) async {
     try {
-      await Supabase.instance.client
-          .from('recipes')
-          .delete()
-          .eq('id', docId);
+      await Supabase.instance.client.from('recipes').delete().eq('id', docId);
 
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -133,9 +130,9 @@ class ProfileScreen extends StatelessWidget {
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal menghapus resep: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Gagal menghapus resep: $e')));
       }
     }
   }
@@ -188,7 +185,6 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -196,10 +192,12 @@ class ProfileScreen extends StatelessWidget {
 
     final supabase = Supabase.instance.client;
     final user = supabase.auth.currentUser;
-    final photoUrl = user?.userMetadata?['avatar_url']?.toString() ??
+    final photoUrl =
+        user?.userMetadata?['avatar_url']?.toString() ??
         user?.userMetadata?['picture']?.toString() ??
         '';
-    final displayName = user?.userMetadata?['full_name']?.toString() ??
+    final displayName =
+        user?.userMetadata?['full_name']?.toString() ??
         user?.userMetadata?['name']?.toString() ??
         'Barista Baru';
 
@@ -304,9 +302,7 @@ class ProfileScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 10),
                   TextButton.icon(
-                    style: TextButton.styleFrom(
-                      foregroundColor: colors.error,
-                    ),
+                    style: TextButton.styleFrom(foregroundColor: colors.error),
                     onPressed: () => _showDeleteConfirmation(context),
                     icon: const Icon(Icons.delete_forever_rounded, size: 16),
                     label: Text(
@@ -397,8 +393,9 @@ class ProfileScreen extends StatelessWidget {
                         );
                       }
                       final docs = (snapshot.data ?? []).where((data) {
-                        final likedBy =
-                            data['liked_by'] is List ? data['liked_by'] : [];
+                        final likedBy = data['liked_by'] is List
+                            ? data['liked_by']
+                            : [];
                         return likedBy.contains(user?.id);
                       }).toList();
                       return _buildRecipeList(context, docs, user?.id);
@@ -407,7 +404,7 @@ class ProfileScreen extends StatelessWidget {
                   _buildMyDiscussionsTab(context, user?.id ?? ''),
                 ],
               ),
-            )
+            ),
           ],
         ),
       ),
@@ -416,7 +413,6 @@ class ProfileScreen extends StatelessWidget {
 
   Widget _buildMyDiscussionsTab(BuildContext context, String currentUserId) {
     final colors = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
     final supabase = Supabase.instance.client;
 
     return DefaultTabController(
@@ -443,128 +439,20 @@ class ProfileScreen extends StatelessWidget {
                   builder: (context, snapshot) {
                     if (snapshot.connectionState == ConnectionState.waiting) {
                       return Center(
-                        child: CircularProgressIndicator(
-                          color: colors.primary,
-                        ),
+                        child: CircularProgressIndicator(color: colors.primary),
                       );
                     }
                     final docs = snapshot.data ?? [];
                     return _buildMyPostList(context, docs);
                   },
                 ),
-                StreamBuilder(
-                  stream: supabase
-                      .from('community_replies')
-                      .stream(primaryKey: ['id'])
-                      .eq('author_id', currentUserId),
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.waiting) {
-                      return Center(
-                        child: CircularProgressIndicator(
-                          color: colors.primary,
-                        ),
-                      );
-                    }
-                    final docs = snapshot.data ?? [];
-                    if (docs.isEmpty) {
-                      return Center(
-                        child: Text(
-                          'Belum ada komentar Anda.',
-                          style: text.bodyMedium?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      );
-                    }
-
-                    return ListView.builder(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
-                      ),
-                      itemCount: docs.length,
-                      itemBuilder: (context, index) {
-                        final data = docs[index];
-                        final String replyId = data['id']?.toString() ?? '';
-                        final String postId = data['post_id']?.toString() ?? '';
-
-                        return buildGlassCard(
-                          margin: const EdgeInsets.only(bottom: 10),
-                          radius: 16,
-                          child: ListTile(
-                            title: Text(
-                              data['content']?.toString() ?? '',
-                              style: text.titleSmall?.copyWith(
-                                fontWeight: FontWeight.bold,
-                                color: colors.onSurface,
-                              ),
-                            ),
-                            subtitle: Text(
-                              'Di Post: "${data['post_title'] ?? 'Diskusi'}"\n${formatTimeAgo(data['created_at'])}',
-                              style: text.bodySmall?.copyWith(
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ),
-                            trailing: IconButton(
-                              icon: Icon(
-                                Icons.delete_outline_rounded,
-                                color: colors.error,
-                                size: 20,
-                              ),
-                              onPressed: () async {
-                                await supabase
-                                    .from('community_replies')
-                                    .delete()
-                                    .eq('id', replyId);
-                                if (postId.isNotEmpty) {
-                                  final postRow = await supabase
-                                      .from('community_posts')
-                                      .select('reply_count')
-                                      .eq('id', postId)
-                                      .maybeSingle();
-                                  if (postRow != null) {
-                                    final currentCount =
-                                        (postRow['reply_count'] as int?) ?? 0;
-                                    await supabase
-                                        .from('community_posts')
-                                        .update({
-                                      'reply_count': currentCount > 0
-                                          ? currentCount - 1
-                                          : 0,
-                                    }).eq('id', postId);
-                                  }
-                                }
-                              },
-                            ),
-                            onTap: () async {
-                              if (postId.isNotEmpty) {
-                                final postDoc = await supabase
-                                    .from('community_posts')
-                                    .select()
-                                    .eq('id', postId)
-                                    .maybeSingle();
-                                if (postDoc != null && context.mounted) {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (context) => PostDetailScreen(
-                                        postId: postId,
-                                        postData: postDoc,
-                                      ),
-                                    ),
-                                  );
-                                }
-                              }
-                            },
-                          ),
-                        );
-                      },
-                    );
-                  },
+                _MyCommentsTab(
+                  key: ValueKey(currentUserId),
+                  currentUserId: currentUserId,
                 ),
               ],
             ),
-          )
+          ),
         ],
       ),
     );
@@ -609,10 +497,8 @@ class ProfileScreen extends StatelessWidget {
                 width: 44,
                 height: 44,
                 fit: BoxFit.cover,
-                errorBuilder: (c, e, s) => Icon(
-                  Icons.broken_image,
-                  color: colors.onSurfaceVariant,
-                ),
+                errorBuilder: (c, e, s) =>
+                    Icon(Icons.broken_image, color: colors.onSurfaceVariant),
               ),
             ),
             title: Text(
@@ -659,7 +545,6 @@ class ProfileScreen extends StatelessWidget {
                             .from('recipes')
                             .update({'is_public': !isPublic})
                             .eq('id', docId);
-                            
                       } else if (value == 'delete') {
                         _showDeleteRecipeConfirmation(
                           context,
@@ -683,7 +568,7 @@ class ProfileScreen extends StatelessWidget {
                           'Hapus',
                           style: TextStyle(color: colors.error),
                         ),
-                      )
+                      ),
                     ],
                   )
                 : Icon(
@@ -703,10 +588,7 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildMyPostList(
-    BuildContext context,
-    List docs,
-  ) {
+  Widget _buildMyPostList(BuildContext context, List docs) {
     final colors = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
 
@@ -766,19 +648,228 @@ class ProfileScreen extends StatelessWidget {
                     'Hapus',
                     style: text.bodyMedium?.copyWith(color: colors.error),
                   ),
-                )
+                ),
               ],
             ),
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (context) => PostDetailScreen(
-                  postId: postId,
-                  postData: data,
-                ),
+                builder: (context) =>
+                    PostDetailScreen(postId: postId, postData: data),
               ),
             ),
           ),
+        );
+      },
+    );
+  }
+}
+
+// Keep the comment list in its own state. Refresh explicitly after deletion,
+// so a filtered Realtime subscription is not the sole source of updates.
+class _MyCommentsTab extends StatefulWidget {
+  final String currentUserId;
+
+  const _MyCommentsTab({super.key, required this.currentUserId});
+
+  @override
+  State<_MyCommentsTab> createState() => _MyCommentsTabState();
+}
+
+class _MyCommentsTabState extends State<_MyCommentsTab> {
+  final _supabase = Supabase.instance.client;
+  late Stream<List<Map<String, dynamic>>> _commentsStream;
+  final Set<String> _deleting = <String>{};
+  final Set<String> _deleted = <String>{};
+
+  Stream<List<Map<String, dynamic>>> _loadComments() {
+    if (widget.currentUserId.isEmpty) {
+      return Stream<List<Map<String, dynamic>>>.value([]);
+    }
+    return _supabase
+        .from('community_replies')
+        .stream(primaryKey: ['id'])
+        .eq('author_id', widget.currentUserId)
+        .order('created_at', ascending: false);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _commentsStream = _loadComments();
+  }
+
+  void _refreshComments() {
+    setState(() => _commentsStream = _loadComments());
+  }
+
+  Future<void> _deleteComment(String replyId) async {
+    if (replyId.isEmpty || _deleting.contains(replyId)) return;
+    final user = _supabase.auth.currentUser;
+    if (user == null || user.id != widget.currentUserId) return;
+
+    setState(() => _deleting.add(replyId));
+    try {
+      final removed = await _supabase
+          .from('community_replies')
+          .delete()
+          .eq('id', replyId)
+          .eq('author_id', user.id)
+          .select('id');
+      if (!mounted) return;
+
+      if (removed.isEmpty) {
+        _refreshComments();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Komentar sudah tidak ada atau tidak dapat dihapus.'),
+          ),
+        );
+        return;
+      }
+
+      // Hide only after the database confirms the deletion. The next stream
+      // fetch also reconciles comments removed by foreign-key cascade.
+      setState(() {
+        _deleted.add(replyId);
+        _commentsStream = _loadComments();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Komentar berhasil dihapus.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Gagal menghapus komentar: $e')));
+    } finally {
+      if (mounted) setState(() => _deleting.remove(replyId));
+    }
+  }
+
+  Future<void> _openPost(String postId) async {
+    if (postId.isEmpty) return;
+    try {
+      final post = await _supabase
+          .from('community_posts')
+          .select()
+          .eq('id', postId)
+          .maybeSingle();
+      if (!mounted) return;
+      if (post == null) {
+        _refreshComments();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Postingan sudah tidak tersedia.')),
+        );
+        return;
+      }
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) =>
+              PostDetailScreen(postId: postId, postData: post),
+        ),
+      );
+      if (mounted) _refreshComments();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Gagal membuka postingan: $e')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    return StreamBuilder<List<Map<String, dynamic>>>(
+      stream: _commentsStream,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Center(
+            child: TextButton(
+              onPressed: _refreshComments,
+              child: const Text('Gagal memuat komentar. Coba lagi'),
+            ),
+          );
+        }
+        if (!snapshot.hasData &&
+            snapshot.connectionState == ConnectionState.waiting) {
+          return Center(
+            child: CircularProgressIndicator(color: colors.primary),
+          );
+        }
+        final docs = (snapshot.data ?? [])
+            .where(
+              (row) =>
+                  !_deleted.contains(row['id']?.toString()) &&
+                  !_deleted.contains(row['parent_id']?.toString()),
+            )
+            .toList();
+        if (docs.isEmpty) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return Center(
+              child: CircularProgressIndicator(color: colors.primary),
+            );
+          }
+          return Center(
+            child: Text(
+              'Belum ada komentar Anda.',
+              style: text.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
+            ),
+          );
+        }
+        return ListView.builder(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 200),
+          itemCount: docs.length,
+          itemBuilder: (context, index) {
+            final data = docs[index];
+            final replyId = data['id']?.toString() ?? '';
+            final postId = data['post_id']?.toString() ?? '';
+            final deleting = _deleting.contains(replyId);
+            return KeyedSubtree(
+              key: ValueKey(replyId),
+              child: buildGlassCard(
+                margin: const EdgeInsets.only(bottom: 10),
+                radius: 16,
+                child: ListTile(
+                  title: Text(
+                    data['content']?.toString() ?? '',
+                    style: text.titleSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: colors.onSurface,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'Di Post: "${data['post_title'] ?? 'Diskusi'}"\n${formatTimeAgo(data['created_at'])}',
+                    style: text.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  trailing: IconButton(
+                    tooltip: 'Hapus komentar',
+                    onPressed: deleting ? null : () => _deleteComment(replyId),
+                    icon: deleting
+                        ? SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: colors.primary,
+                            ),
+                          )
+                        : Icon(
+                            Icons.delete_outline_rounded,
+                            color: colors.error,
+                            size: 20,
+                          ),
+                  ),
+                  onTap: () => _openPost(postId),
+                ),
+              ),
+            );
+          },
         );
       },
     );

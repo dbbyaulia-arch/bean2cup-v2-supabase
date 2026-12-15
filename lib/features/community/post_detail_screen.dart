@@ -38,9 +38,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     return 'Gagal mengirim komentar. Cek koneksi lalu coba lagi.';
   }
 
-  Future<void> _sendReply() async {  
+  Future<void> _sendReply() async {
     if (_isReplying) return;
-    
+
     final replyText = _replyController.text.trim();
     if (replyText.isEmpty) return;
 
@@ -73,11 +73,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       replyToUid = _selectedReplyTarget!['author_id']?.toString() ?? '';
     }
 
-    final authorName = user.userMetadata?['full_name']?.toString() ??
+    final authorName =
+        user.userMetadata?['full_name']?.toString() ??
         user.userMetadata?['name']?.toString() ??
         user.email?.split('@').first ??
         'Barista Baru';
-    final authorPhoto = user.userMetadata?['avatar_url']?.toString() ??
+    final authorPhoto =
+        user.userMetadata?['avatar_url']?.toString() ??
         user.userMetadata?['picture']?.toString() ??
         '';
 
@@ -123,14 +125,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       replyText: replyText,
       replyToUid: replyToUid,
     );
-  
 
     // Aktifkan kembali tombol setelah seluruh proses selesai.
     if (mounted) {
-     setState(() {
-      _isReplying = false;
-    });
-  }
+      setState(() {
+        _isReplying = false;
+      });
+    }
   }
 
   Future<void> _sendCommentNotifications({
@@ -141,8 +142,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   }) async {
     final supabase = Supabase.instance.client;
     final postOwnerId = widget.postData['author_id']?.toString() ?? '';
-    final snippet =
-        replyText.length > 80 ? '${replyText.substring(0, 80)}...' : replyText;
+    final snippet = replyText.length > 80
+        ? '${replyText.substring(0, 80)}...'
+        : replyText;
 
     final List<Map<String, dynamic>> notifs = [];
 
@@ -170,7 +172,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
     for (final n in notifs) {
       try {
-        await supabase.from('notifications').insert(n);
+        await supabase.from('notifications').insert({
+          ...n,
+          'actor_id': authorId,
+        });
       } catch (e) {
         debugPrint('Kirim notifikasi gagal: $e');
       }
@@ -183,9 +188,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           .from('community_replies')
           .delete()
           .eq('id', replyId);
-        
+
       if (mounted) {
-  setState(() {});
+        setState(() {});
       }
     } catch (e) {
       debugPrint('Hapus komentar gagal: $e');
@@ -205,12 +210,11 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   Widget build(BuildContext context) {
     final supabase = Supabase.instance.client;
     final data = widget.postData;
+    final colors = Theme.of(context).colorScheme;
     return AppBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          title: const Text('Detail Diskusi'),
-        ),
+        appBar: AppBar(title: const Text('Detail Diskusi')),
         body: Column(
           children: [
             Expanded(
@@ -258,10 +262,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                         fontSize: 12,
                                         color: colorWarmGray,
                                       ),
-                                    )
+                                    ),
                                   ],
                                 ),
-                              )
+                              ),
                             ],
                           ),
                           const SizedBox(height: 20),
@@ -273,6 +277,32 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                               color: colorDarkBrown,
                             ),
                           ),
+                          if (data['image_url'] != null &&
+                              data['image_url']
+                                  .toString()
+                                  .trim()
+                                  .isNotEmpty) ...[
+                            const SizedBox(height: 16),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(16),
+                              child: Image.network(
+                                data['image_url'].toString().trim(),
+                                width: double.infinity,
+                                fit: BoxFit.fitWidth,
+                                errorBuilder: (context, error, stackTrace) =>
+                                    Container(
+                                      width: double.infinity,
+                                      height: 120,
+                                      color: Colors.white.withAlpha(100),
+                                      alignment: Alignment.center,
+                                      child: const Text(
+                                        'Gambar tidak dapat dimuat',
+                                        style: TextStyle(color: colorWarmGray),
+                                      ),
+                                    ),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -303,16 +333,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
                         final rawDocs = snapshot.data ?? [];
                         final docs = {
-                          for (final row in rawDocs)
-                            row['id'].toString(): row,
+                          for (final row in rawDocs) row['id'].toString(): row,
                         }.values.toList();
-
-                        if (docs.isEmpty) {
-                          return const Text(
-                            'Belum ada komentar. Beri tanggapanmu!',
-                          style: TextStyle(color: colorWarmGray),
-                        );
-                      }
 
                         if (docs.isEmpty) {
                           return const Text(
@@ -321,8 +343,14 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                           );
                         }
 
-                        final sortedReplies =
-                            List.from(docs);
+                        if (docs.isEmpty) {
+                          return const Text(
+                            'Belum ada komentar. Beri tanggapanmu!',
+                            style: TextStyle(color: colorWarmGray),
+                          );
+                        }
+
+                        final sortedReplies = List.from(docs);
                         sortedReplies.sort((a, b) {
                           final aTime = DateTime.tryParse(
                             a['created_at']?.toString() ?? '',
@@ -416,7 +444,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                       ),
                                                       onPressed: () =>
                                                           _deleteReply(mId),
-                                                    )
+                                                    ),
                                                 ],
                                               ),
                                               const SizedBox(height: 4),
@@ -450,20 +478,20 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                     color: colorDarkBrown,
                                                   ),
                                                 ),
-                                              )
+                                              ),
                                             ],
                                           ),
                                         ),
-                                      )
+                                      ),
                                     ],
                                   ),
                                   ...currentChildren.map((cData) {
                                     final cId = cData['id']?.toString() ?? '';
                                     final cPrefix =
                                         cData['reply_to_name'] != null &&
-                                                cData['reply_to_name'] != ''
-                                            ? "Membalas @${cData['reply_to_name']} "
-                                            : "";
+                                            cData['reply_to_name'] != ''
+                                        ? "Membalas @${cData['reply_to_name']} "
+                                        : "";
 
                                     return Padding(
                                       padding: const EdgeInsets.only(
@@ -523,7 +551,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                           ),
                                                           onPressed: () =>
                                                               _deleteReply(cId),
-                                                        )
+                                                        ),
                                                     ],
                                                   ),
                                                   const SizedBox(height: 2),
@@ -540,15 +568,16 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                             text: cPrefix,
                                                             style:
                                                                 const TextStyle(
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .w600,
-                                                              color: Colors
-                                                                  .blueAccent,
-                                                            ),
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w600,
+                                                                  color: Colors
+                                                                      .blueAccent,
+                                                                ),
                                                           ),
                                                         TextSpan(
-                                                          text: cData['content']
+                                                          text:
+                                                              cData['content']
                                                                   ?.toString() ??
                                                               '',
                                                         ),
@@ -561,10 +590,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                       setState(() {
                                                         _selectedReplyTarget = {
                                                           'id': cId,
-                                                          'author_id': cData[
-                                                              'author_id'],
-                                                          'author_name': cData[
-                                                              'author_name'],
+                                                          'author_id':
+                                                              cData['author_id'],
+                                                          'author_name':
+                                                              cData['author_name'],
                                                           'parent_id': mId,
                                                         };
                                                       });
@@ -578,22 +607,22 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                         color: colorDarkBrown,
                                                       ),
                                                     ),
-                                                  )
+                                                  ),
                                                 ],
                                               ),
                                             ),
-                                          )
+                                          ),
                                         ],
                                       ),
                                     );
-                                  })
+                                  }),
                                 ],
                               ),
                             );
                           },
                         );
                       },
-                    )
+                    ),
                   ],
                 ),
               ),
@@ -670,7 +699,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                 size: 16,
                                 color: colorWarmGray,
                               ),
-                            )
+                            ),
                           ],
                         ),
                       ),
@@ -689,23 +718,23 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                         Container(
                           height: 46,
                           width: 46,
-                          decoration: const BoxDecoration(
-                            color: colorDarkBrown,
+                          decoration: BoxDecoration(
+                            color: colors.primary,
                             shape: BoxShape.circle,
                           ),
                           child: IconButton(
                             icon: _isReplying
-                                ? const SizedBox(
+                                ? SizedBox(
                                     width: 20,
                                     height: 20,
                                     child: CircularProgressIndicator(
-                                      color: colorLightPeach,
+                                      color: colors.onPrimary,
                                       strokeWidth: 2,
                                     ),
                                   )
-                                : const Icon(
+                                : Icon(
                                     Icons.send_rounded,
-                                    color: colorLightPeach,
+                                    color: colors.onPrimary,
                                     size: 18,
                                   ),
                             onPressed: _isReplying ? null : _sendReply,

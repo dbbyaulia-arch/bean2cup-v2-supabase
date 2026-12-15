@@ -37,9 +37,9 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
 
   void _showMessage(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _pickImage() async {
@@ -95,11 +95,13 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       };
 
       if (widget.postId == null) {
-        final authorName = user.userMetadata?['full_name']?.toString() ??
+        final authorName =
+            user.userMetadata?['full_name']?.toString() ??
             user.userMetadata?['name']?.toString() ??
             user.email?.split('@').first ??
             'Barista Baru';
-        final authorPhoto = user.userMetadata?['avatar_url']?.toString() ??
+        final authorPhoto =
+            user.userMetadata?['avatar_url']?.toString() ??
             user.userMetadata?['picture']?.toString() ??
             '';
 
@@ -130,6 +132,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return AppBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
@@ -188,7 +191,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                                   color: colorWarmGray,
                                   fontWeight: FontWeight.bold,
                                 ),
-                              )
+                              ),
                             ],
                           ),
                   ),
@@ -197,22 +200,20 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                 SizedBox(
                   width: double.infinity,
                   height: 54,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: colorDarkBrown,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: colors.primary,
+                      foregroundColor: colors.onPrimary,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(20),
                       ),
                     ),
                     onPressed: _isSaving ? null : _savePost,
                     child: _isSaving
-                        ? const CircularProgressIndicator(
-                            color: colorLightPeach,
-                          )
+                        ? CircularProgressIndicator(color: colors.onPrimary)
                         : const Text(
                             'Kirim ke Komunitas',
                             style: TextStyle(
-                              color: colorLightPeach,
                               fontWeight: FontWeight.bold,
                               fontSize: 16,
                             ),
