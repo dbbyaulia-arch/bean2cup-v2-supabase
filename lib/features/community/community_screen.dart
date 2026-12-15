@@ -4,7 +4,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/helpers.dart';
 import 'create_post_screen.dart';
 import 'post_detail_screen.dart';
-import 'share_post_sheet.dart';
+
 
 class CommunityScreen extends StatelessWidget {
   const CommunityScreen({super.key});
@@ -229,43 +229,7 @@ class CommunityScreen extends StatelessWidget {
                                   ],
                                 ),
                               ),
-                              const Spacer(),
-                              GestureDetector(
-                                onTap: () => showSharePostSheet(
-                                  context,
-                                  postId: postId,
-                                  content: data['content']?.toString(),
-                                ),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 6,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white
-                                        .withAlpha((0.5 * 255).toInt()),
-                                    borderRadius: BorderRadius.circular(16),
-                                  ),
-                                  child: const Row(
-                                    children: [
-                                      Icon(
-                                        Icons.share_rounded,
-                                        size: 16,
-                                        color: colorWarmGray,
-                                      ),
-                                      SizedBox(width: 6),
-                                      Text(
-                                        'Bagikan',
-                                        style: TextStyle(
-                                          color: colorWarmGray,
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
+                              const Spacer(), 
                             ],
                           )
                         ],

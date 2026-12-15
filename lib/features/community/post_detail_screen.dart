@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/helpers.dart';
-import 'share_post_sheet.dart';
 
 class PostDetailScreen extends StatefulWidget {
   final String postId;
@@ -24,22 +23,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   String? _errorText;
   Map<String, dynamic>? _selectedReplyTarget;
 
-  Future<void> _decrementReplyCount() async {
-    final supabase = Supabase.instance.client;
-    final postRow = await supabase
-        .from('community_posts')
-        .select('reply_count')
-        .eq('id', widget.postId)
-        .maybeSingle();
-    if (postRow != null) {
-      final currentCount = (postRow['reply_count'] as int?) ?? 0;
-      await supabase
-          .from('community_posts')
-          .update({'reply_count': currentCount > 0 ? currentCount - 1 : 0})
-          .eq('id', widget.postId);
-    }
-  }
-
   /// Menerjemahkan error Supabase jadi pesan singkat yang bisa dibaca.
   String _friendlyError(Object e) {
     if (e is PostgrestException) {
@@ -55,7 +38,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     return 'Gagal mengirim komentar. Cek koneksi lalu coba lagi.';
   }
 
-  Future<void> _sendReply() async {
+  Future<void> _sendReply() async {  
+    if (_isReplying) return;
+    
     final replyText = _replyController.text.trim();
     if (replyText.isEmpty) return;
 
@@ -126,26 +111,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       _replyController.clear();
       setState(() {
         _selectedReplyTarget = null;
-        _isReplying = false;
       });
       FocusScope.of(context).unfocus();
-    }
-
-    // Langkah 2 (tambahan): update jumlah balasan. Kalau gagal (misalnya
-    // diblokir RLS di postingan orang lain), komentar tetap tersimpan.
-    try {
-      final postRow = await supabase
-          .from('community_posts')
-          .select('reply_count')
-          .eq('id', widget.postId)
-          .maybeSingle();
-      final currentCount = (postRow?['reply_count'] as int?) ?? 0;
-      await supabase
-          .from('community_posts')
-          .update({'reply_count': currentCount + 1})
-          .eq('id', widget.postId);
-    } catch (e) {
-      debugPrint('Update reply_count gagal: $e');
     }
 
     // Langkah 3 (tambahan): kirim notifikasi ke pemilik postingan dan ke
@@ -156,6 +123,14 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       replyText: replyText,
       replyToUid: replyToUid,
     );
+  
+
+    // Aktifkan kembali tombol setelah seluruh proses selesai.
+    if (mounted) {
+     setState(() {
+      _isReplying = false;
+    });
+  }
   }
 
   Future<void> _sendCommentNotifications({
@@ -208,7 +183,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           .from('community_replies')
           .delete()
           .eq('id', replyId);
-      await _decrementReplyCount();
+        
+      if (mounted) {
+  setState(() {});
+      }
     } catch (e) {
       debugPrint('Hapus komentar gagal: $e');
       if (mounted) {
@@ -232,17 +210,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         backgroundColor: Colors.transparent,
         appBar: AppBar(
           title: const Text('Detail Diskusi'),
-          actions: [
-            IconButton(
-              tooltip: 'Bagikan',
-              icon: const Icon(Icons.share_rounded),
-              onPressed: () => showSharePostSheet(
-                context,
-                postId: widget.postId,
-                content: widget.postData['content']?.toString(),
-              ),
-            ),
-          ],
         ),
         body: Column(
           children: [
@@ -333,7 +300,20 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                             ),
                           );
                         }
-                        final docs = snapshot.data ?? [];
+
+                        final rawDocs = snapshot.data ?? [];
+                        final docs = {
+                          for (final row in rawDocs)
+                            row['id'].toString(): row,
+                        }.values.toList();
+
+                        if (docs.isEmpty) {
+                          return const Text(
+                            'Belum ada komentar. Beri tanggapanmu!',
+                          style: TextStyle(color: colorWarmGray),
+                        );
+                      }
+
                         if (docs.isEmpty) {
                           return const Text(
                             'Belum ada komentar. Beri tanggapanmu!',
