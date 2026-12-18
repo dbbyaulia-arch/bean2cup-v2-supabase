@@ -4,6 +4,18 @@ An open-source specialty coffee brewing mobile application featuring interactive
 
 ---
 
+## 👥 NAMA ANGGOTA KELOMPOK 3 ID
+
+- Michaeline Jesse Gracia - 5051241023 - @jjessgrace08-ops
+- Debby Aulia - 5051241011 - @dbbyaulia-arch
+- Qonita Aulia Putri - 5051241010 - @qap-acc
+- Nabila Raisa Sofa - 5051241014 - @sofanabila776-cloud
+- Andien Yulia Lestari - 5051241019 - @andienyulial
+- Zalfa Fathiyah Adila - 5051241029 - @jal006
+- Ananda Aullia Nayaka - 5051241030 - @Anandanayakaaa
+
+---
+
 ## 🛠️ Tech Stack
 
 - **Frontend:** Flutter (Dart)
